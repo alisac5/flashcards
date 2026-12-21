@@ -1,7 +1,7 @@
 /**
  * Chapters 1–40 from "Learning Chinese Characters" by Alison and Laurence Matthews (Tuttle):
- * - 800 characters (english keyword, simplified chinese, pinyin) sourced from the
- *   author-approved AnkiWeb shared deck (id: 128251318).
+ * - 800 characters (820 entries with polyphonic readings split into separate cards)
+ *   sourced from the author-approved AnkiWeb shared deck (id: 128251318).
  * - 560 HSK Level A compound words mapped to the chapter where their last character
  *   is introduced, with pinyin from Wiktionary (HSK Beginning Mandarin) and English
  *   definitions from open HSK/CC-CEDICT vocabulary data.
@@ -393,9 +393,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "yǒu"
       },
       {
-        "english": "1. ground\n2. -ly",
+        "english": "ground",
         "chinese": "地",
-        "pinyin": "dì, de"
+        "pinyin": "dì"
+      },
+      {
+        "english": "-ly",
+        "chinese": "地",
+        "pinyin": "de"
       },
       {
         "english": "at",
@@ -500,9 +505,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "lái"
       },
       {
-        "english": "1. transition\n2. complete",
+        "english": "transition",
         "chinese": "了",
-        "pinyin": "le; liǎo"
+        "pinyin": "le"
+      },
+      {
+        "english": "complete",
+        "chinese": "了",
+        "pinyin": "liǎo"
       },
       {
         "english": "say",
@@ -545,9 +555,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "dào"
       },
       {
-        "english": "topple; invert",
+        "english": "topple",
         "chinese": "倒",
-        "pinyin": "dǎo; dào"
+        "pinyin": "dǎo"
+      },
+      {
+        "english": "invert",
+        "chinese": "倒",
+        "pinyin": "dào"
       }
     ],
     "compounds": [
@@ -647,9 +662,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "rú"
       },
       {
-        "english": "1. OK\n2. line",
+        "english": "OK",
         "chinese": "行",
-        "pinyin": "xíng; háng"
+        "pinyin": "xíng"
+      },
+      {
+        "english": "line",
+        "chinese": "行",
+        "pinyin": "háng"
       },
       {
         "english": "study",
@@ -834,9 +854,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "xī"
       },
       {
-        "english": "want; ask for",
+        "english": "want",
         "chinese": "要",
-        "pinyin": "yào; yāo"
+        "pinyin": "yào"
+      },
+      {
+        "english": "ask for",
+        "chinese": "要",
+        "pinyin": "yāo"
       },
       {
         "english": "liquor",
@@ -1006,9 +1031,19 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "dàn"
       },
       {
-        "english": "obtain;\nin such a way that (adverbial);\nmust",
+        "english": "obtain",
         "chinese": "得",
-        "pinyin": "dé; de; děi"
+        "pinyin": "dé"
+      },
+      {
+        "english": "in such a way that (adverbial)",
+        "chinese": "得",
+        "pinyin": "de"
+      },
+      {
+        "english": "must",
+        "chinese": "得",
+        "pinyin": "děi"
       },
       {
         "english": "public",
@@ -1026,9 +1061,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "zhī"
       },
       {
-        "english": "act as; for",
+        "english": "act as",
         "chinese": "为",
-        "pinyin": "wéi; wèi"
+        "pinyin": "wéi"
+      },
+      {
+        "english": "for",
+        "chinese": "为",
+        "pinyin": "wèi"
       },
       {
         "english": "manage",
@@ -1036,9 +1076,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "bàn"
       },
       {
-        "english": "dry; work",
+        "english": "dry",
         "chinese": "干",
-        "pinyin": "gān; gàn"
+        "pinyin": "gān"
+      },
+      {
+        "english": "work",
+        "chinese": "干",
+        "pinyin": "gàn"
       },
       {
         "english": "noon",
@@ -1046,9 +1091,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "wǔ"
       },
       {
-        "english": "1. with\n2. mix",
+        "english": "with",
         "chinese": "和",
-        "pinyin": "hé; huó"
+        "pinyin": "hé"
+      },
+      {
+        "english": "mix",
+        "chinese": "和",
+        "pinyin": "huó"
       }
     ],
     "compounds": [
@@ -1415,9 +1465,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "bì"
       },
       {
-        "english": "mutual; appearance",
+        "english": "mutual",
         "chinese": "相",
-        "pinyin": "xiāng; xiàng"
+        "pinyin": "xiāng"
+      },
+      {
+        "english": "appearance",
+        "chinese": "相",
+        "pinyin": "xiàng"
       },
       {
         "english": "think about",
@@ -1542,9 +1597,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "chuáng"
       },
       {
-        "english": "1. long\n2. chief",
+        "english": "long",
         "chinese": "长",
-        "pinyin": "cháng; zhǎng"
+        "pinyin": "cháng"
+      },
+      {
+        "english": "chief",
+        "chinese": "长",
+        "pinyin": "zhǎng"
       },
       {
         "english": "sheet (of paper)",
@@ -1739,9 +1799,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "kǎ"
       },
       {
-        "english": "1. still\n2. give back",
+        "english": "still",
         "chinese": "还",
-        "pinyin": "hái; huán"
+        "pinyin": "hái"
+      },
+      {
+        "english": "give back",
+        "chinese": "还",
+        "pinyin": "huán"
       },
       {
         "english": "look at",
@@ -1769,9 +1834,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "chà"
       },
       {
-        "english": "1. to catch\n2. -ing",
+        "english": "to catch",
         "chinese": "着",
-        "pinyin": "zháo; zhe (zhāo)"
+        "pinyin": "zháo (zhāo)"
+      },
+      {
+        "english": "-ing",
+        "chinese": "着",
+        "pinyin": "zhe"
       }
     ],
     "compounds": [
@@ -2225,9 +2295,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "rèn"
       },
       {
-        "english": "only; one of a pair",
+        "english": "only",
         "chinese": "只",
-        "pinyin": "zhǐ; zhī"
+        "pinyin": "zhǐ"
+      },
+      {
+        "english": "one of a pair",
+        "chinese": "只",
+        "pinyin": "zhī"
       },
       {
         "english": "weave",
@@ -2265,9 +2340,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "zhě"
       },
       {
-        "english": "1. all\n2. metropolis",
+        "english": "all",
         "chinese": "都",
-        "pinyin": "dōu; dū"
+        "pinyin": "dōu"
+      },
+      {
+        "english": "metropolis",
+        "chinese": "都",
+        "pinyin": "dū"
       },
       {
         "english": "pig",
@@ -2609,9 +2689,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "zhù"
       },
       {
-        "english": "towards; go",
+        "english": "towards",
         "chinese": "往",
-        "pinyin": "wàng; wǎng"
+        "pinyin": "wàng"
+      },
+      {
+        "english": "go",
+        "chinese": "往",
+        "pinyin": "wǎng"
       },
       {
         "english": "yuan",
@@ -2671,7 +2756,7 @@ window.FLASHCARD_CHAPTERS = [
     ],
     "compounds": [
       {
-        "english": "region; regional (away from the central administration)",
+        "english": "place; area; region",
         "chinese": "地方",
         "pinyin": "dìfāng / dìfang"
       },
@@ -2883,7 +2968,7 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "dōngbiān"
       },
       {
-        "english": "thing; stuff; person",
+        "english": "thing; stuff",
         "chinese": "东西",
         "pinyin": "dōngxi / dōngxī"
       },
@@ -3504,9 +3589,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "gèng"
       },
       {
-        "english": "1. advantageous\n2. convenient",
+        "english": "advantageous",
         "chinese": "便",
-        "pinyin": "pián; biàn"
+        "pinyin": "pián"
+      },
+      {
+        "english": "convenient",
+        "chinese": "便",
+        "pinyin": "biàn"
       },
       {
         "english": "hero",
@@ -3529,9 +3619,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "jué"
       },
       {
-        "english": "1. feel\n2. sleep",
+        "english": "feel",
         "chinese": "觉",
-        "pinyin": "jué; jiào"
+        "pinyin": "jué"
+      },
+      {
+        "english": "sleep",
+        "chinese": "觉",
+        "pinyin": "jiào"
       },
       {
         "english": "decide on",
@@ -4130,9 +4225,14 @@ window.FLASHCARD_CHAPTERS = [
         "pinyin": "fēng"
       },
       {
-        "english": "number; to count",
+        "english": "number",
         "chinese": "数",
-        "pinyin": "shù; shǔ"
+        "pinyin": "shù"
+      },
+      {
+        "english": "to count",
+        "chinese": "数",
+        "pinyin": "shǔ"
       },
       {
         "english": "story",
