@@ -51,6 +51,7 @@ const appState = {
 const menuViewEl = document.getElementById("menu-view");
 const studyViewEl = document.getElementById("study-view");
 const menuSummaryEl = document.getElementById("menu-summary");
+const chapterFilterEl = document.getElementById("chapter-filter");
 const chapterListEl = document.getElementById("chapter-list");
 
 const menuBtn = document.getElementById("menu-btn");
@@ -95,13 +96,36 @@ function getChapterByNumber(chapterNumber) {
    Menu rendering
    ========================================================================== */
 
-function renderMenu() {
+function formatPreviewWord(word) {
+  return word.replace(/\n+/g, " / ");
+}
+
+function renderMenu(filterQuery = "") {
   const totalWords = CHAPTERS.reduce((sum, ch) => sum + ch.words.length, 0);
   menuSummaryEl.textContent = `${CHAPTERS.length} chapters · ${totalWords} words`;
 
+  const query = filterQuery.trim().toLowerCase();
+  const filtered = query
+    ? CHAPTERS.filter((ch) => {
+        const numStr = String(ch.number);
+        const label = `chapter ${numStr}`;
+        if (numStr === query || label.includes(query)) return true;
+        if (/^\d+$/.test(query)) return numStr.includes(query);
+        return ch.words.some((w) => w.toLowerCase().includes(query));
+      })
+    : CHAPTERS;
+
   chapterListEl.innerHTML = "";
 
-  CHAPTERS.forEach((chapter) => {
+  if (filtered.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "chapter-empty";
+    empty.textContent = `No chapters matching "${filterQuery.trim()}".`;
+    chapterListEl.append(empty);
+    return;
+  }
+
+  filtered.forEach((chapter) => {
     const card = document.createElement("article");
     card.className = "chapter-card";
 
@@ -120,7 +144,7 @@ function renderMenu() {
 
     const preview = document.createElement("p");
     preview.className = "chapter-preview";
-    preview.textContent = chapter.words.join(", ");
+    preview.textContent = chapter.words.map(formatPreviewWord).join(", ");
 
     const actions = document.createElement("div");
     actions.className = "chapter-actions";
@@ -283,8 +307,10 @@ function renderCard({ animate = false, direction = "next" } = {}) {
   if (!current) return;
 
   const applyContent = () => {
+    const isMultiline = current.word.includes("\n") || current.word.length > 22;
     wordEl.textContent = current.word;
-    wordEl.classList.toggle("card-word--long", current.word.length > 10);
+    wordEl.classList.toggle("card-word--multiline", isMultiline);
+    wordEl.classList.toggle("card-word--long", !isMultiline && current.word.length > 10);
     cardChapterEl.textContent = `Chapter ${current.chapterNumber}`;
 
     if (appState.mode === "focus") {
@@ -438,6 +464,10 @@ nextBtn.addEventListener("click", goNext);
 cardEl.addEventListener("click", goNext);
 prevBtn.addEventListener("click", goPrev);
 shuffleBtn.addEventListener("click", reshuffleNow);
+
+chapterFilterEl.addEventListener("input", (event) => {
+  renderMenu(event.target.value);
+});
 
 document.addEventListener("keydown", (event) => {
   if (appState.view !== "study") return;

@@ -188,6 +188,51 @@ body::before {
   color: var(--ink-secondary);
 }
 
+.filter-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.filter-icon {
+  position: absolute;
+  left: 14px;
+  width: 17px;
+  height: 17px;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.filter-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px 10px 40px;
+  border-radius: 14px;
+  border: 1px solid var(--card-edge);
+  background: var(--card-surface);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 0.94rem;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.filter-input::placeholder {
+  color: var(--ink-muted);
+}
+
+.filter-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px hsla(14, 72%, 48%, 0.14);
+}
+
+.chapter-empty {
+  text-align: center;
+  padding: 28px 16px;
+  font-size: 0.9rem;
+  color: var(--ink-secondary);
+}
+
 .chapter-list {
   display: flex;
   flex-direction: column;
@@ -531,10 +576,16 @@ body::before {
   line-height: 1.15;
   color: var(--ink-primary);
   word-break: break-word;
+  white-space: pre-line;
 }
 
 .card-word--long {
-  font-size: clamp(1.9rem, 8.2vw, 2.75rem);
+  font-size: clamp(1.85rem, 8vw, 2.65rem);
+}
+
+.card-word--multiline {
+  font-size: clamp(1.4rem, 6vw, 1.95rem);
+  line-height: 1.32;
 }
 
 .card-hint {
