@@ -2,18 +2,20 @@
   /* Warm stationery palette (HSL) */
   --bg-paper: hsl(36, 33%, 95%);
   --bg-paper-deep: hsl(34, 24%, 90%);
+  --bg-paper-hover: hsl(34, 22%, 85%);
   --card-surface: hsl(40, 45%, 99%);
   --card-stack: hsl(38, 30%, 96%);
   --card-edge: hsl(34, 22%, 86%);
 
   --ink-primary: hsl(24, 18%, 14%);
-  --ink-secondary: hsl(26, 12%, 42%);
-  --ink-muted: hsl(28, 10%, 58%);
+  --ink-secondary: hsl(26, 12%, 40%);
+  --ink-muted: hsl(28, 10%, 55%);
 
   --accent: hsl(14, 72%, 48%);
   --accent-hover: hsl(14, 75%, 42%);
   --accent-active: hsl(14, 78%, 36%);
   --accent-soft: hsl(14, 72%, 94%);
+  --accent-ink: hsl(14, 72%, 38%);
 
   --focus-ring: hsl(14, 72%, 48%);
 
@@ -22,6 +24,9 @@
     0 1px 2px hsla(24, 24%, 14%, 0.05),
     0 10px 26px -6px hsla(24, 24%, 14%, 0.1),
     0 24px 48px -16px hsla(24, 24%, 14%, 0.12);
+  --shadow-menu-card:
+    0 1px 2px hsla(24, 24%, 14%, 0.04),
+    0 6px 18px -8px hsla(24, 24%, 14%, 0.09);
   --shadow-btn:
     0 1px 2px hsla(14, 65%, 24%, 0.18),
     0 8px 20px -6px hsla(14, 72%, 40%, 0.42);
@@ -33,8 +38,9 @@
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  /* Spacing & radii */
+  /* Radii */
   --radius-card: 24px;
+  --radius-menu-card: 20px;
   --radius-btn: 16px;
   --radius-pill: 999px;
 }
@@ -45,18 +51,22 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
   padding: 0;
-  height: 100%;
+  min-height: 100%;
   background-color: var(--bg-paper);
   color: var(--ink-primary);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
-  overscroll-behavior: none;
+  overscroll-behavior-y: contain;
 }
 
 body {
@@ -81,29 +91,41 @@ body::before {
 .app-shell {
   position: relative;
   z-index: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: 100dvh;
   width: 100%;
   max-width: 460px;
+  min-height: 100dvh;
   margin: 0 auto;
   padding:
     max(20px, env(safe-area-inset-top))
     max(20px, env(safe-area-inset-right))
     max(24px, env(safe-area-inset-bottom))
     max(20px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+}
+
+.view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ==========================================================================
+   Menu View
+   ========================================================================== */
+
+.menu-view {
   gap: 20px;
 }
 
-/* Header & progress */
-.app-header {
+.menu-header {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 6px;
+  padding-top: 4px;
 }
 
-.header-row {
+.menu-header-top {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -113,7 +135,220 @@ body::before {
 .app-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.4rem;
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--ink-primary);
+}
+
+.menu-count {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-subtitle {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.mode-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: hsla(40, 40%, 99%, 0.65);
+  border: 1px solid var(--card-edge);
+}
+
+.legend-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.legend-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ink-primary);
+}
+
+.legend-label--test {
+  color: var(--accent-ink);
+}
+
+.legend-desc {
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: var(--ink-secondary);
+}
+
+.chapter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 12px;
+}
+
+.chapter-card {
+  background: var(--card-surface);
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-menu-card);
+  box-shadow: var(--shadow-menu-card);
+  padding: 16px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chapter-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chapter-card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.22rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.chapter-card-count {
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+  background: var(--bg-paper-deep);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.chapter-preview {
+  margin: -4px 0 0;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chapter-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.btn-chapter {
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 13px;
+  font-size: 0.9rem;
+}
+
+.btn-chapter-focus {
+  background: var(--bg-paper-deep);
+  color: var(--ink-primary);
+}
+
+.btn-chapter-focus:hover {
+  background: var(--bg-paper-hover);
+}
+
+.btn-chapter-focus:active {
+  transform: scale(0.98);
+}
+
+.btn-chapter-test {
+  background: var(--accent);
+  color: hsl(40, 50%, 99%);
+  box-shadow: 0 4px 12px -4px hsla(14, 72%, 40%, 0.36);
+}
+
+.btn-chapter-test:hover {
+  background: var(--accent-hover);
+}
+
+.btn-chapter-test:active {
+  background: var(--accent-active);
+  transform: scale(0.98);
+}
+
+/* ==========================================================================
+   Study View
+   ========================================================================== */
+
+.study-view {
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.app-header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.study-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.btn-back {
+  min-height: 36px;
+  padding: 6px 12px 6px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-paper-deep);
+  color: var(--ink-primary);
+  font-size: 0.86rem;
+  gap: 5px;
+}
+
+.btn-back:hover {
+  background: var(--bg-paper-hover);
+}
+
+.btn-back:active {
+  transform: scale(0.97);
+}
+
+.mode-badge {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-paper-deep);
+  color: var(--ink-secondary);
+}
+
+.mode-badge--test {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.header-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.session-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.38rem;
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--ink-primary);
@@ -128,20 +363,21 @@ body::before {
 .round-badge {
   font-size: 0.78rem;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   color: var(--ink-secondary);
   background: var(--bg-paper-deep);
   padding: 4px 10px;
   border-radius: var(--radius-pill);
+  font-variant-numeric: tabular-nums;
 }
 
 .progress-text {
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--ink-secondary);
-  min-width: 48px;
   text-align: right;
+  white-space: nowrap;
 }
 
 .progress-track {
@@ -168,7 +404,7 @@ body::before {
   align-items: center;
   justify-content: center;
   position: relative;
-  min-height: 280px;
+  min-height: 270px;
   padding: 8px 0;
 }
 
@@ -178,7 +414,7 @@ body::before {
   max-width: 390px;
   aspect-ratio: 4 / 3.1;
   min-height: 230px;
-  max-height: 360px;
+  max-height: 350px;
 }
 
 /* Subtle physical index-card layers beneath the active card */
@@ -214,7 +450,7 @@ body::before {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 28px 24px;
+  padding: 46px 24px 36px;
   cursor: pointer;
   user-select: none;
   touch-action: manipulation;
@@ -229,7 +465,7 @@ body::before {
 .flashcard::before {
   content: "";
   position: absolute;
-  top: 22px;
+  top: 40px;
   left: 24px;
   right: 24px;
   height: 1px;
@@ -276,10 +512,20 @@ body::before {
   }
 }
 
+.card-chapter {
+  position: absolute;
+  top: 13px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
 .card-word {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(2.6rem, 11vw, 3.8rem);
+  font-size: clamp(2.4rem, 10.5vw, 3.6rem);
   font-weight: 500;
   letter-spacing: -0.025em;
   line-height: 1.15;
@@ -287,19 +533,23 @@ body::before {
   word-break: break-word;
 }
 
+.card-word--long {
+  font-size: clamp(1.9rem, 8.2vw, 2.75rem);
+}
+
 .card-hint {
   position: absolute;
-  bottom: 18px;
-  font-size: 0.78rem;
+  bottom: 16px;
+  font-size: 0.76rem;
   font-weight: 500;
   color: var(--ink-muted);
   letter-spacing: 0.01em;
 }
 
-/* Status banner for reshuffles */
+/* Status banner for reshuffles / milestones */
 .status-banner {
   min-height: 28px;
-  margin-top: 24px;
+  margin-top: 22px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -309,6 +559,7 @@ body::before {
   opacity: 0;
   transform: translateY(4px);
   transition: opacity 220ms ease, transform 220ms ease;
+  text-align: center;
 }
 
 .status-banner.is-visible {
@@ -316,7 +567,7 @@ body::before {
   transform: translateY(0);
 }
 
-/* Controls footer */
+/* Shared button styles */
 .controls {
   display: flex;
   flex-direction: column;
@@ -387,7 +638,7 @@ body::before {
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: hsl(34, 22%, 85%);
+  background: var(--bg-paper-hover);
   color: var(--ink-primary);
 }
 
