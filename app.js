@@ -10,12 +10,12 @@ const TEST_POWER_EXPONENT = 1.2;
 
 /**
  * Persistent per-card boost parameters (saved in localStorage).
- * Each Test More tap adds +1.0 (capped at 4.0); each clean pass without tapping
- * Test More cools down by -0.35 so mastered cards graduate naturally over ~3 passes.
+ * Each Test More tap adds +1.0 (capped at 4.0); each clean pass (in Test or Focus)
+ * cools down by -0.5 so a single boost clears completely after the 2nd clean pass.
  */
 const BOOST_STEP = 1.0;
 const BOOST_MAX = 4.0;
-const BOOST_COOLDOWN = 0.35;
+const BOOST_COOLDOWN = 0.5;
 
 const STORAGE_KEYS = {
   cardType: "flashcards.cardType",
@@ -114,8 +114,14 @@ function setCardBoost(cardKey, boostValue) {
 
 function coolDownCard(cardKey) {
   const currentBoost = getCardBoost(cardKey);
-  if (currentBoost <= 0) return;
-  setCardBoost(cardKey, currentBoost - BOOST_COOLDOWN);
+  if (currentBoost <= 0) return 0;
+  const nextBoost = setCardBoost(cardKey, currentBoost - BOOST_COOLDOWN);
+  if (nextBoost <= 0 && appState.testScheduledQueue.length > 0) {
+    appState.testScheduledQueue = appState.testScheduledQueue.filter(
+      (item) => item.card.key !== cardKey
+    );
+  }
+  return nextBoost;
 }
 
 function clearCardMemory() {
@@ -247,6 +253,7 @@ const appState = {
   focusDeck: [],
   focusIndex: 0,
   focusRound: 1,
+  focusGraduatedIndices: new Set(),
 
   // Test mode (endless weighted sampling) state
   testChapters: [], // [{ number, cards, weight, bag, lastKey }]
@@ -684,6 +691,7 @@ function startSession(chapterNumber, mode, { pushHistory = true } = {}) {
     appState.focusDeck = shuffleDeck(cards);
     appState.focusIndex = 0;
     appState.focusRound = 1;
+    appState.focusGraduatedIndices = new Set();
     recordCardSeen(appState.focusDeck[0].key);
 
     modeBadgeEl.textContent = `Focus · ${getCardTypeTag()}`;
@@ -785,7 +793,7 @@ function renderBoostButton(card) {
   if (isMarkedNow) {
     boostBtnLabelEl.textContent = level > 1 ? `Retest ×${level}` : "Will Retest";
   } else {
-    boostBtnLabelEl.textContent = level > 0 ? `Test More (×${level})` : "Test More";
+    boostBtnLabelEl.textContent = "Test More";
   }
 }
 
@@ -872,14 +880,16 @@ function renderCard({ animate = false, direction = "next" } = {}) {
           ? " · Compound"
           : " · Character"
         : "";
-    const boost = appState.mode === "test" ? getCardBoost(current.key) : 0;
+    const boost = getCardBoost(current.key);
     const boostLevel = formatBoostLevel(boost);
-    const boostSuffix =
-      boostLevel > 1
-        ? ` · Boosted ×${boostLevel}`
-        : boostLevel === 1
-          ? " · Boosted"
-          : "";
+    let boostSuffix = "";
+    if (boost > 1) {
+      boostSuffix = ` · Boosted ×${boostLevel}`;
+    } else if (boost > BOOST_COOLDOWN) {
+      boostSuffix = " · Boosted";
+    } else if (boost > 0) {
+      boostSuffix = " · 1 pass left";
+    }
     cardChapterEl.textContent = `Chapter ${current.chapterNumber}${kindSuffix}${boostSuffix}`;
     cardChapterEl.classList.toggle("card-chapter--boosted", boost > 0);
 
@@ -957,6 +967,11 @@ function goNext() {
     const chapter = getChapterByNumber(appState.chapterNumber);
     const currentCard = appState.focusDeck[appState.focusIndex];
 
+    if (currentCard && !appState.focusGraduatedIndices.has(appState.focusIndex)) {
+      appState.focusGraduatedIndices.add(appState.focusIndex);
+      coolDownCard(currentCard.key);
+    }
+
     if (appState.focusIndex < appState.focusDeck.length - 1) {
       clearStatus();
       appState.focusIndex += 1;
@@ -967,6 +982,7 @@ function goNext() {
         currentCard ? currentCard.key : null
       );
       appState.focusIndex = 0;
+      appState.focusGraduatedIndices = new Set();
       showStatus(`Round ${appState.focusRound} · Deck reshuffled`);
     }
     const nextCard = appState.focusDeck[appState.focusIndex];
@@ -1034,6 +1050,7 @@ function reshuffleNow() {
       currentCard ? currentCard.key : null
     );
     appState.focusIndex = 0;
+    appState.focusGraduatedIndices = new Set();
     if (appState.focusDeck[0]) recordCardSeen(appState.focusDeck[0].key);
     showStatus("Deck shuffled");
   } else {
