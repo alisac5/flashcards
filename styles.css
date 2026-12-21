@@ -224,6 +224,58 @@ body::before {
   outline-offset: 2px;
 }
 
+.memory-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--card-edge);
+}
+
+.memory-summary {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-memory-reset {
+  appearance: none;
+  border: none;
+  background: var(--bg-paper-deep);
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.btn-memory-reset:hover:not(:disabled) {
+  background: var(--bg-paper-hover);
+  color: var(--ink-primary);
+}
+
+.btn-memory-reset.is-armed {
+  background: var(--accent);
+  color: hsl(40, 50%, 99%);
+}
+
+.btn-memory-reset:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.btn-memory-reset:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .mode-legend {
   display: grid;
   grid-template-columns: 1fr 1fr;
