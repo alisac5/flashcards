@@ -1,16 +1,26 @@
 const CHAPTERS = window.FLASHCARD_CHAPTERS || [];
 
 /**
- * Exponential decay per chapter back in Test mode.
- * Chapter N has weight 1.0, Chapter N-1 has 0.55, Chapter N-2 has 0.55^2, etc.
- * Weighting by chapter (rather than per-word) ensures a larger earlier chapter
- * never overwhelms a smaller current chapter.
+ * Power-law chapter decay in Test mode: w(d) = 1 / (1 + d)^1.2
+ * where d = N - c is how many chapters back chapter c is from selected chapter N.
+ * Keeps newer chapters dominant while preserving a long tail for older chapters
+ * all the way to Chapter 40.
  */
-const TEST_CHAPTER_DECAY = 0.55;
+const TEST_POWER_EXPONENT = 1.2;
+
+/**
+ * Persistent per-card boost parameters (saved in localStorage).
+ * Each Test More tap adds +1.0 (capped at 4.0); each clean pass without tapping
+ * Test More cools down by -0.35 so mastered cards graduate naturally over ~3 passes.
+ */
+const BOOST_STEP = 1.0;
+const BOOST_MAX = 4.0;
+const BOOST_COOLDOWN = 0.35;
 
 const STORAGE_KEYS = {
   cardType: "flashcards.cardType",
   promptMode: "flashcards.promptMode",
+  memory: "flashcards.memory.v1",
 };
 
 const FIELD_META = {
@@ -45,6 +55,78 @@ function savePreference(key, value) {
   }
 }
 
+function nowMinutes() {
+  return Math.floor(Date.now() / 60000);
+}
+
+function loadCardMemory() {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.memory);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveCardMemory() {
+  try {
+    window.localStorage.setItem(STORAGE_KEYS.memory, JSON.stringify(cardMemory));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+let cardMemory = loadCardMemory();
+
+function getCardBoost(cardKey) {
+  const entry = cardMemory[cardKey];
+  return entry && typeof entry.b === "number" && entry.b > 0 ? entry.b : 0;
+}
+
+function getCardLastSeen(cardKey) {
+  const entry = cardMemory[cardKey];
+  return entry && typeof entry.s === "number" ? entry.s : 0;
+}
+
+function recordCardSeen(cardKey) {
+  const existing = cardMemory[cardKey] || {};
+  cardMemory[cardKey] = {
+    b: typeof existing.b === "number" ? existing.b : 0,
+    s: nowMinutes(),
+  };
+  saveCardMemory();
+}
+
+function setCardBoost(cardKey, boostValue) {
+  const clamped = Math.max(0, Math.min(BOOST_MAX, Number(boostValue.toFixed(2))));
+  const existing = cardMemory[cardKey] || {};
+  cardMemory[cardKey] = {
+    b: clamped,
+    s: typeof existing.s === "number" && existing.s > 0 ? existing.s : nowMinutes(),
+  };
+  saveCardMemory();
+  return clamped;
+}
+
+function coolDownCard(cardKey) {
+  const currentBoost = getCardBoost(cardKey);
+  if (currentBoost <= 0) return;
+  setCardBoost(cardKey, currentBoost - BOOST_COOLDOWN);
+}
+
+function clearCardMemory() {
+  cardMemory = {};
+  try {
+    window.localStorage.removeItem(STORAGE_KEYS.memory);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function stripToneMarks(text) {
   return text
     .normalize("NFD")
@@ -72,16 +154,46 @@ function shuffleDeck(items, avoidKey = null) {
 }
 
 /**
+ * Build a chapter bag ordered with a gentle staleness + boost bias plus random jitter.
+ * Never-seen or long-unseen cards and boosted cards float earlier in the bag, while
+ * preserving lively randomization (and degrading to a uniform shuffle with no history).
+ */
+function buildStalenessBag(cards, avoidKey = null) {
+  const nowMin = nowMinutes();
+  const scored = cards.map((card) => {
+    const lastSeen = getCardLastSeen(card.key);
+    let staleness = 1.0; // Never seen yet
+    if (lastSeen > 0) {
+      const hoursAgo = Math.max(0, (nowMin - lastSeen) / 60);
+      staleness = Math.min(1, Math.log1p(hoursAgo / 12) / Math.log1p(28));
+    }
+    const boost = Math.min(2, getCardBoost(card.key));
+    const score = staleness * 0.65 + boost * 0.45 + Math.random() * 1.15;
+    return { card, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  const bag = scored.map((entry) => entry.card);
+
+  if (avoidKey !== null && bag.length > 1 && bag[0].key === avoidKey) {
+    const swapIdx = Math.min(bag.length - 1, 1 + Math.floor(Math.random() * Math.min(3, bag.length - 1)));
+    [bag[0], bag[swapIdx]] = [bag[swapIdx], bag[0]];
+  }
+
+  return bag;
+}
+
+/**
  * Return the list of card objects for a chapter filtered by cardType.
- * Each card has: { key, english, chinese, pinyin, chapterNumber, kind }
+ * Keys are stable across edits: "<chapter>:<char|comp>:<chinese>:<pinyin>".
  */
 function getChapterCards(chapter, cardType) {
   const cards = [];
 
   if (cardType === "characters" || cardType === "both") {
-    (chapter.characters || []).forEach((item, idx) => {
+    (chapter.characters || []).forEach((item) => {
       cards.push({
-        key: `${chapter.number}:char:${idx}:${item.chinese}`,
+        key: `${chapter.number}:char:${item.chinese}:${item.pinyin}`,
         english: item.english,
         chinese: item.chinese,
         pinyin: item.pinyin,
@@ -92,9 +204,9 @@ function getChapterCards(chapter, cardType) {
   }
 
   if (cardType === "compounds" || cardType === "both") {
-    (chapter.compounds || []).forEach((item, idx) => {
+    (chapter.compounds || []).forEach((item) => {
       cards.push({
-        key: `${chapter.number}:comp:${idx}:${item.chinese}`,
+        key: `${chapter.number}:comp:${item.chinese}:${item.pinyin}`,
         english: item.english,
         chinese: item.chinese,
         pinyin: item.pinyin,
@@ -138,21 +250,24 @@ const appState = {
 
   // Test mode (endless weighted sampling) state
   testChapters: [], // [{ number, cards, weight, bag, lastKey }]
+  testScopeCards: new Map(), // cardKey -> card for all cards in Chapters 1..N
   testTotalCards: 0,
   testHistory: [], // [card]
   testIndex: 0,
   testSeenKeys: new Set(),
   testAllSeenAnnounced: false,
-  testBoostCounts: new Map(), // cardKey -> boost count in current session
-  testBoostedCards: new Map(), // cardKey -> card
   testScheduledQueue: [], // [{ card, dueAt, sourceIndex }]
-  testMarkedHistoryIndices: new Set(), // testIndex values where user tapped Test More
+  testMarkedHistoryIndices: new Set(), // testIndex values marked in this session
+  testMarkSnapshots: new Map(), // testIndex -> previous boost value for lossless undo
+  testGraduatedIndices: new Set(), // testIndex values already cooled down
 };
 
 // DOM references
 const menuViewEl = document.getElementById("menu-view");
 const studyViewEl = document.getElementById("study-view");
 const menuSummaryEl = document.getElementById("menu-summary");
+const memorySummaryEl = document.getElementById("memory-summary");
+const resetMemoryBtn = document.getElementById("reset-memory-btn");
 const chapterFilterEl = document.getElementById("chapter-filter");
 const chapterListEl = document.getElementById("chapter-list");
 const cardTypeButtons = document.querySelectorAll("[data-card-type]");
@@ -193,6 +308,8 @@ const shuffleBtnLabelEl = document.getElementById("shuffle-btn-label");
 
 let transitionTimer = null;
 let statusTimer = null;
+let resetArmedTimer = null;
+let isResetArmed = false;
 
 function clearStatus() {
   window.clearTimeout(statusTimer);
@@ -206,6 +323,13 @@ function showStatus(message) {
   statusTimer = window.setTimeout(() => {
     statusBannerEl.classList.remove("is-visible");
   }, 2400);
+}
+
+function disarmResetButton() {
+  window.clearTimeout(resetArmedTimer);
+  isResetArmed = false;
+  resetMemoryBtn.classList.remove("is-armed");
+  resetMemoryBtn.textContent = "Reset";
 }
 
 function getChapterByNumber(chapterNumber) {
@@ -236,6 +360,25 @@ function syncPreferenceButtons() {
   });
 }
 
+function renderMemoryBar() {
+  const entries = Object.values(cardMemory);
+  const seenCount = entries.filter((e) => e && e.s > 0).length;
+  const boostedCount = entries.filter((e) => e && e.b > 0).length;
+
+  if (seenCount === 0 && boostedCount === 0) {
+    memorySummaryEl.textContent = "No saved study memory yet";
+    resetMemoryBtn.disabled = true;
+    disarmResetButton();
+    return;
+  }
+
+  const parts = [];
+  if (seenCount > 0) parts.push(`${seenCount.toLocaleString()} studied`);
+  if (boostedCount > 0) parts.push(`${boostedCount} boosted`);
+  memorySummaryEl.textContent = `Saved: ${parts.join(" · ")}`;
+  resetMemoryBtn.disabled = false;
+}
+
 function formatPreviewValue(card, promptMode) {
   return card[promptMode].replace(/\n+/g, " / ");
 }
@@ -254,6 +397,7 @@ function formatChapterCountBadge(chapter, cardType) {
 
 function renderMenu(filterQuery = chapterFilterEl.value) {
   syncPreferenceButtons();
+  renderMemoryBar();
 
   const totalMatching = CHAPTERS.reduce(
     (sum, ch) => sum + getChapterCards(ch, appState.cardType).length,
@@ -364,7 +508,7 @@ function renderMenu(filterQuery = chapterFilterEl.value) {
 }
 
 /* ==========================================================================
-   Test mode weighted sampling
+   Test mode: Power-law weighting + Staleness bags + Persistent Boost pool
    ========================================================================== */
 
 function initTestBags(maxChapterNumber) {
@@ -375,11 +519,17 @@ function initTestBags(maxChapterNumber) {
     }))
     .filter((ch) => ch.cards.length > 0);
 
+  const scopeCards = new Map();
+  included.forEach((ch) => {
+    ch.cards.forEach((card) => scopeCards.set(card.key, card));
+  });
+
+  appState.testScopeCards = scopeCards;
   appState.testChapters = included.map((ch) => ({
     number: ch.number,
     cards: ch.cards,
-    weight: Math.pow(TEST_CHAPTER_DECAY, maxChapterNumber - ch.number),
-    bag: shuffleDeck(ch.cards),
+    weight: 1 / Math.pow(1 + (maxChapterNumber - ch.number), TEST_POWER_EXPONENT),
+    bag: buildStalenessBag(ch.cards),
     lastKey: null,
   }));
 
@@ -388,10 +538,10 @@ function initTestBags(maxChapterNumber) {
   appState.testIndex = 0;
   appState.testSeenKeys = new Set();
   appState.testAllSeenAnnounced = false;
-  appState.testBoostCounts = new Map();
-  appState.testBoostedCards = new Map();
   appState.testScheduledQueue = [];
   appState.testMarkedHistoryIndices = new Set();
+  appState.testMarkSnapshots = new Map();
+  appState.testGraduatedIndices = new Set();
 }
 
 function pickWeightedChapter() {
@@ -410,28 +560,24 @@ function pickWeightedChapter() {
 }
 
 function pickBoostedCard() {
-  if (appState.testBoostCounts.size === 0) return null;
-
   const recentKeys = new Set(
     appState.testHistory.slice(-2).map((entry) => entry.key)
   );
   const eligible = [];
   let totalWeight = 0;
 
-  appState.testBoostCounts.forEach((count, key) => {
-    if (count > 0 && !recentKeys.has(key)) {
-      const card = appState.testBoostedCards.get(key);
-      if (card) {
-        eligible.push({ card, weight: count });
-        totalWeight += count;
-      }
+  appState.testScopeCards.forEach((card, key) => {
+    const boost = getCardBoost(key);
+    if (boost > 0 && !recentKeys.has(key)) {
+      eligible.push({ card, weight: boost });
+      totalWeight += boost;
     }
   });
 
   if (eligible.length === 0) return null;
 
-  // Probability of drawing from the boosted pool scales smoothly from ~20% to 35%
-  const boostDrawChance = Math.min(0.35, 0.14 + 0.06 * totalWeight);
+  // Probability of pulling from persistently boosted cards scales smoothly (~17% to 35%)
+  const boostDrawChance = Math.min(0.35, 0.12 + 0.05 * totalWeight);
   if (Math.random() >= boostDrawChance) return null;
 
   let roll = Math.random() * totalWeight;
@@ -448,7 +594,7 @@ function drawNextTestCard() {
   const nextPosition = appState.testHistory.length;
 
   // 1. Prioritize any due short-term retest from "Test More" (avoiding immediate repeats)
-  let dueIdx = appState.testScheduledQueue.findIndex(
+  const dueIdx = appState.testScheduledQueue.findIndex(
     (item) =>
       item.dueAt <= nextPosition &&
       (!prevCard || item.card.key !== prevCard.key || appState.testTotalCards <= 1)
@@ -459,12 +605,12 @@ function drawNextTestCard() {
     card = appState.testScheduledQueue.splice(dueIdx, 1)[0].card;
   }
 
-  // 2. Otherwise occasionally draw from the session's boosted cards
+  // 2. Otherwise occasionally draw from the persistently boosted cards in scope
   if (!card) {
     card = pickBoostedCard();
   }
 
-  // 3. Otherwise draw normally from recency-weighted chapter bags
+  // 3. Otherwise draw from power-law weighted, staleness-ordered chapter bags
   if (!card) {
     const chapterBucket = pickWeightedChapter();
 
@@ -473,7 +619,7 @@ function drawNextTestCard() {
         prevCard && prevCard.chapterNumber === chapterBucket.number
           ? prevCard.key
           : chapterBucket.lastKey;
-      chapterBucket.bag = shuffleDeck(chapterBucket.cards, avoid);
+      chapterBucket.bag = buildStalenessBag(chapterBucket.cards, avoid);
     }
 
     // Extra guard so we never show the exact same card back-to-back
@@ -495,6 +641,7 @@ function drawNextTestCard() {
 
   appState.testHistory.push(card);
   appState.testSeenKeys.add(card.key);
+  recordCardSeen(card.key);
 
   return card;
 }
@@ -506,9 +653,11 @@ function drawNextTestCard() {
 function showMenuView() {
   window.clearTimeout(transitionTimer);
   clearStatus();
+  disarmResetButton();
   appState.view = "menu";
   studyViewEl.hidden = true;
   menuViewEl.hidden = false;
+  renderMenu();
 }
 
 function getCardTypeTag() {
@@ -520,6 +669,7 @@ function getCardTypeTag() {
 function startSession(chapterNumber, mode, { pushHistory = true } = {}) {
   window.clearTimeout(transitionTimer);
   clearStatus();
+  disarmResetButton();
   resetReveals();
 
   appState.view = "study";
@@ -534,6 +684,8 @@ function startSession(chapterNumber, mode, { pushHistory = true } = {}) {
     appState.focusDeck = shuffleDeck(cards);
     appState.focusIndex = 0;
     appState.focusRound = 1;
+    recordCardSeen(appState.focusDeck[0].key);
+
     modeBadgeEl.textContent = `Focus · ${getCardTypeTag()}`;
     modeBadgeEl.classList.remove("mode-badge--test");
     sessionTitleEl.textContent = `Chapter ${chapter.number}`;
@@ -616,21 +768,24 @@ function renderReveals(card) {
   }
 }
 
+function formatBoostLevel(boost) {
+  return Math.ceil(boost);
+}
+
 function renderBoostButton(card) {
   if (appState.mode !== "test") return;
 
   const isMarkedNow = appState.testMarkedHistoryIndices.has(appState.testIndex);
-  const boostCount = appState.testBoostCounts.get(card.key) || 0;
+  const boost = getCardBoost(card.key);
+  const level = formatBoostLevel(boost);
 
   boostBtn.classList.toggle("is-boosted", isMarkedNow);
   boostBtn.setAttribute("aria-pressed", String(isMarkedNow));
 
   if (isMarkedNow) {
-    boostBtnLabelEl.textContent =
-      boostCount > 1 ? `Retest ×${boostCount}` : "Will Retest";
+    boostBtnLabelEl.textContent = level > 1 ? `Retest ×${level}` : "Will Retest";
   } else {
-    boostBtnLabelEl.textContent =
-      boostCount > 0 ? `Test More (×${boostCount})` : "Test More";
+    boostBtnLabelEl.textContent = level > 0 ? `Test More (×${level})` : "Test More";
   }
 }
 
@@ -644,27 +799,27 @@ function toggleTestMore() {
 
   if (isMarkedNow) {
     appState.testMarkedHistoryIndices.delete(currentIdx);
-    const prevCount = appState.testBoostCounts.get(current.key) || 0;
-    if (prevCount <= 1) {
-      appState.testBoostCounts.delete(current.key);
-      appState.testBoostedCards.delete(current.key);
-    } else {
-      appState.testBoostCounts.set(current.key, prevCount - 1);
-    }
+    const prevBoost = appState.testMarkSnapshots.has(currentIdx)
+      ? appState.testMarkSnapshots.get(currentIdx)
+      : Math.max(0, getCardBoost(current.key) - BOOST_STEP);
+    appState.testMarkSnapshots.delete(currentIdx);
+    setCardBoost(current.key, prevBoost);
+
     appState.testScheduledQueue = appState.testScheduledQueue.filter(
       (item) => item.sourceIndex !== currentIdx
     );
     showStatus("Removed extra review");
   } else {
+    const prevBoost = getCardBoost(current.key);
+    appState.testMarkSnapshots.set(currentIdx, prevBoost);
     appState.testMarkedHistoryIndices.add(currentIdx);
-    const nextCount = (appState.testBoostCounts.get(current.key) || 0) + 1;
-    appState.testBoostCounts.set(current.key, nextCount);
-    appState.testBoostedCards.set(current.key, current);
+    const nextBoost = setCardBoost(current.key, prevBoost + BOOST_STEP);
+    const level = formatBoostLevel(nextBoost);
 
     // Schedule two short-term retests in the current session (tighter if marked again)
     const baseLen = appState.testHistory.length;
-    const firstGap = nextCount >= 2 ? 2 : 3;
-    const secondGap = nextCount >= 2 ? 6 : 9;
+    const firstGap = level >= 2 ? 2 : 3;
+    const secondGap = level >= 2 ? 6 : 9;
     appState.testScheduledQueue.push(
       { card: current, dueAt: baseLen + firstGap, sourceIndex: currentIdx },
       { card: current, dueAt: baseLen + secondGap, sourceIndex: currentIdx }
@@ -672,9 +827,9 @@ function toggleTestMore() {
     appState.testScheduledQueue.sort((a, b) => a.dueAt - b.dueAt);
 
     showStatus(
-      nextCount >= 2
-        ? `Boosted ×${nextCount} · Coming back in ~${firstGap} cards`
-        : `Queued to test again in ~${firstGap} cards`
+      level >= 2
+        ? `Boosted ×${level} · Saved & coming back in ~${firstGap} cards`
+        : `Saved to Test More · Coming back in ~${firstGap} cards`
     );
   }
 
@@ -717,16 +872,16 @@ function renderCard({ animate = false, direction = "next" } = {}) {
           ? " · Compound"
           : " · Character"
         : "";
-    const boostCount =
-      appState.mode === "test" ? appState.testBoostCounts.get(current.key) || 0 : 0;
+    const boost = appState.mode === "test" ? getCardBoost(current.key) : 0;
+    const boostLevel = formatBoostLevel(boost);
     const boostSuffix =
-      boostCount > 1
-        ? ` · Boosted ×${boostCount}`
-        : boostCount === 1
+      boostLevel > 1
+        ? ` · Boosted ×${boostLevel}`
+        : boostLevel === 1
           ? " · Boosted"
           : "";
     cardChapterEl.textContent = `Chapter ${current.chapterNumber}${kindSuffix}${boostSuffix}`;
-    cardChapterEl.classList.toggle("card-chapter--boosted", boostCount > 0);
+    cardChapterEl.classList.toggle("card-chapter--boosted", boost > 0);
 
     renderReveals(current);
     renderBoostButton(current);
@@ -814,7 +969,21 @@ function goNext() {
       appState.focusIndex = 0;
       showStatus(`Round ${appState.focusRound} · Deck reshuffled`);
     }
+    const nextCard = appState.focusDeck[appState.focusIndex];
+    if (nextCard) recordCardSeen(nextCard.key);
   } else {
+    // Cool down a previously boosted card if the user moved past it without tapping Test More
+    const leavingIdx = appState.testIndex;
+    const leavingCard = appState.testHistory[leavingIdx];
+    if (
+      leavingCard &&
+      !appState.testMarkedHistoryIndices.has(leavingIdx) &&
+      !appState.testGraduatedIndices.has(leavingIdx)
+    ) {
+      appState.testGraduatedIndices.add(leavingIdx);
+      coolDownCard(leavingCard.key);
+    }
+
     clearStatus();
     if (appState.testIndex < appState.testHistory.length - 1) {
       appState.testIndex += 1;
@@ -865,15 +1034,16 @@ function reshuffleNow() {
       currentCard ? currentCard.key : null
     );
     appState.focusIndex = 0;
+    if (appState.focusDeck[0]) recordCardSeen(appState.focusDeck[0].key);
     showStatus("Deck shuffled");
   } else {
     const prevKey = appState.testHistory[appState.testIndex]?.key || null;
     initTestBags(appState.chapterNumber);
     appState.testChapters.forEach((ch) => {
-      ch.bag = shuffleDeck(ch.cards, prevKey);
+      ch.bag = buildStalenessBag(ch.cards, prevKey);
     });
     drawNextTestCard();
-    showStatus("Test deck reshuffled");
+    showStatus("Session reshuffled");
   }
 
   renderCard({ animate: true, direction: "next" });
@@ -903,6 +1073,23 @@ promptModeButtons.forEach((btn) => {
   });
 });
 
+resetMemoryBtn.addEventListener("click", () => {
+  if (resetMemoryBtn.disabled) return;
+
+  if (!isResetArmed) {
+    isResetArmed = true;
+    resetMemoryBtn.classList.add("is-armed");
+    resetMemoryBtn.textContent = "Confirm reset?";
+    window.clearTimeout(resetArmedTimer);
+    resetArmedTimer = window.setTimeout(disarmResetButton, 4000);
+    return;
+  }
+
+  clearCardMemory();
+  disarmResetButton();
+  renderMemoryBar();
+});
+
 menuBtn.addEventListener("click", () => {
   if (window.history && window.history.state && window.history.state.view === "study") {
     window.history.back();
@@ -919,7 +1106,6 @@ window.addEventListener("popstate", (event) => {
     startSession(state.chapterNumber, state.mode, { pushHistory: false });
   } else {
     showMenuView();
-    renderMenu();
   }
 });
 
