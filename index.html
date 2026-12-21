@@ -9,7 +9,7 @@
     <title>Flashcards — Learning Chinese Characters</title>
     <meta
       name="description"
-      content="Mobile-friendly chapter flashcards with Focus mode and endless spaced-repetition-style Test mode."
+      content="Mobile-friendly chapter flashcards with characters, compounds, Focus & endless Test modes, and customizable English/Chinese/Pinyin prompts with reveal controls."
     />
     <meta name="theme-color" content="#f5f0e8" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -23,7 +23,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Noto+Serif+SC:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
@@ -40,14 +40,98 @@
           <p class="menu-subtitle">Learning Chinese Characters</p>
         </header>
 
+        <div class="menu-settings" aria-label="Deck preferences">
+          <div class="setting-row">
+            <span class="setting-label" id="card-type-label">Deck</span>
+            <div
+              id="card-type-group"
+              class="segmented"
+              role="radiogroup"
+              aria-labelledby="card-type-label"
+            >
+              <button
+                type="button"
+                id="type-characters-btn"
+                class="segmented-btn"
+                role="radio"
+                aria-checked="false"
+                data-card-type="characters"
+              >
+                Characters
+              </button>
+              <button
+                type="button"
+                id="type-compounds-btn"
+                class="segmented-btn"
+                role="radio"
+                aria-checked="false"
+                data-card-type="compounds"
+              >
+                Compounds
+              </button>
+              <button
+                type="button"
+                id="type-both-btn"
+                class="segmented-btn is-active"
+                role="radio"
+                aria-checked="true"
+                data-card-type="both"
+              >
+                Both
+              </button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <span class="setting-label" id="prompt-mode-label">Show first</span>
+            <div
+              id="prompt-mode-group"
+              class="segmented"
+              role="radiogroup"
+              aria-labelledby="prompt-mode-label"
+            >
+              <button
+                type="button"
+                id="prompt-english-btn"
+                class="segmented-btn is-active"
+                role="radio"
+                aria-checked="true"
+                data-prompt-mode="english"
+              >
+                English
+              </button>
+              <button
+                type="button"
+                id="prompt-chinese-btn"
+                class="segmented-btn"
+                role="radio"
+                aria-checked="false"
+                data-prompt-mode="chinese"
+              >
+                Characters
+              </button>
+              <button
+                type="button"
+                id="prompt-pinyin-btn"
+                class="segmented-btn"
+                role="radio"
+                aria-checked="false"
+                data-prompt-mode="pinyin"
+              >
+                Pinyin
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div class="mode-legend" aria-label="Study modes">
           <div class="legend-item">
             <span class="legend-label">Focus</span>
-            <span class="legend-desc">Shuffles through one chapter in rounds.</span>
+            <span class="legend-desc">Shuffles one chapter in rounds.</span>
           </div>
           <div class="legend-item">
             <span class="legend-label legend-label--test">Test</span>
-            <span class="legend-desc">Endless review up to that chapter, favoring newer ones.</span>
+            <span class="legend-desc">Endless Ch 1–N, favoring newer chapters.</span>
           </div>
         </div>
 
@@ -60,8 +144,8 @@
             type="search"
             id="chapter-filter"
             class="filter-input"
-            placeholder="Jump to chapter # or word…"
-            aria-label="Filter chapters by number or word"
+            placeholder="Search chapter #, word, 汉字, pinyin…"
+            aria-label="Filter chapters by number, English, Chinese character, or pinyin"
             autocomplete="off"
           />
         </div>
@@ -115,8 +199,20 @@
               aria-label="Current flashcard. Tap to show the next card."
             >
               <span id="card-chapter" class="card-chapter">Chapter 1</span>
-              <span id="card-word" class="card-word" aria-live="polite"></span>
-              <span class="card-hint" aria-hidden="true">Tap card or button for next</span>
+              <div class="card-body">
+                <span id="card-word" class="card-word" aria-live="polite"></span>
+                <div id="card-reveals" class="card-reveals" aria-live="polite" hidden>
+                  <div id="reveal-slot-1" class="reveal-item" hidden>
+                    <span id="reveal-slot-1-label" class="reveal-item-label"></span>
+                    <span id="reveal-slot-1-value" class="reveal-item-value"></span>
+                  </div>
+                  <div id="reveal-slot-2" class="reveal-item" hidden>
+                    <span id="reveal-slot-2-label" class="reveal-item-label"></span>
+                    <span id="reveal-slot-2-value" class="reveal-item-value"></span>
+                  </div>
+                </div>
+              </div>
+              <span class="card-hint" aria-hidden="true">Tap card or Next for next card</span>
             </button>
           </div>
 
@@ -124,6 +220,15 @@
         </main>
 
         <footer class="controls">
+          <div class="reveal-row" role="group" aria-label="Reveal hidden fields">
+            <button type="button" id="reveal-1-btn" class="btn btn-reveal" aria-pressed="false">
+              <span id="reveal-1-label">Reveal Character</span>
+            </button>
+            <button type="button" id="reveal-2-btn" class="btn btn-reveal" aria-pressed="false">
+              <span id="reveal-2-label">Reveal Pinyin</span>
+            </button>
+          </div>
+
           <button type="button" id="next-btn" class="btn btn-primary">
             <span>Next Card</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
