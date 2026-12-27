@@ -314,7 +314,6 @@ const scratchPadEl = document.getElementById("scratch-pad");
 const scratchGuideEl = document.getElementById("scratch-guide");
 const scratchGhostEl = document.getElementById("scratch-ghost");
 const scratchCanvasEl = document.getElementById("scratch-canvas");
-const scratchHintEl = document.getElementById("scratch-hint");
 const scratchUndoBtn = document.getElementById("scratch-undo-btn");
 const scratchClearBtn = document.getElementById("scratch-clear-btn");
 
@@ -340,34 +339,91 @@ let isResetArmed = false;
    On-card drawing scratchpad engine
    ========================================================================== */
 
-// Reference coordinate frame matching the SVG guide viewBox (320 x 210)
-const SCRATCH_REF_W = 320;
-const SCRATCH_REF_H = 210;
+// Reference coordinate frames matching portrait (320x390) and landscape (500x280) SVG guides
+const SCRATCH_FRAMES = {
+  portrait: {
+    w: 320,
+    h: 390,
+    boxes: {
+      single: { x: 24, y: 68, w: 272, h: 272 },
+      double: { x: 10, y: 132, w: 300, h: 144, cellW: 144, gap: 12 },
+      wide: { x: 10, y: 138, w: 300, h: 132 },
+    },
+  },
+  landscape: {
+    w: 500,
+    h: 280,
+    boxes: {
+      single: { x: 152, y: 44, w: 196, h: 196 },
+      double: { x: 38, y: 44, w: 424, h: 196, cellW: 196, gap: 32 },
+      wide: { x: 16, y: 60, w: 468, h: 168 },
+    },
+  },
+};
 const SCRATCH_INK_COLOR = "#2d241e";
 
+const appShellEl = document.querySelector(".app-shell");
 const scratchCtx = scratchCanvasEl ? scratchCanvasEl.getContext("2d") : null;
 const scratchState = {
-  strokes: [], // Array of strokes; each stroke is Array<{ vx, vy }> in ref coords
+  strokes: [], // Array of strokes; each stroke is Array<{ vx, vy }> in active frame coords
   activeStroke: null,
   activePointerId: null,
   cssWidth: 0,
   cssHeight: 0,
+  orientation: "portrait",
+  refW: SCRATCH_FRAMES.portrait.w,
+  refH: SCRATCH_FRAMES.portrait.h,
   scale: 1,
   offsetX: 0,
   offsetY: 0,
+  ghostMode: "single",
+  ghostText: "",
 };
 
 function isScratchpadEnabled() {
   return appState.scratchpad === "on";
 }
 
+function getScratchFrame() {
+  return SCRATCH_FRAMES[scratchState.orientation] || SCRATCH_FRAMES.portrait;
+}
+
 function updateScratchTransform(cssWidth, cssHeight) {
   scratchState.cssWidth = cssWidth;
   scratchState.cssHeight = cssHeight;
-  const scale = Math.min(cssWidth / SCRATCH_REF_W, cssHeight / SCRATCH_REF_H) || 1;
+
+  const nextOrientation = cssWidth > cssHeight * 1.15 ? "landscape" : "portrait";
+  if (nextOrientation !== scratchState.orientation) {
+    const prevW = scratchState.refW;
+    const prevH = scratchState.refH;
+    scratchState.orientation = nextOrientation;
+    const nextFrame = getScratchFrame();
+    scratchState.refW = nextFrame.w;
+    scratchState.refH = nextFrame.h;
+
+    // Remap any existing strokes proportionally if the user rotates mid-card
+    const rx = nextFrame.w / prevW;
+    const ry = nextFrame.h / prevH;
+    scratchState.strokes.forEach((stroke) => {
+      stroke.forEach((pt) => {
+        pt.vx *= rx;
+        pt.vy *= ry;
+      });
+    });
+    if (scratchState.activeStroke) {
+      scratchState.activeStroke.forEach((pt) => {
+        pt.vx *= rx;
+        pt.vy *= ry;
+      });
+    }
+    applyScratchGuideClass();
+  }
+
+  const scale =
+    Math.min(cssWidth / scratchState.refW, cssHeight / scratchState.refH) || 1;
   scratchState.scale = scale;
-  scratchState.offsetX = (cssWidth - SCRATCH_REF_W * scale) / 2;
-  scratchState.offsetY = (cssHeight - SCRATCH_REF_H * scale) / 2;
+  scratchState.offsetX = (cssWidth - scratchState.refW * scale) / 2;
+  scratchState.offsetY = (cssHeight - scratchState.refH * scale) / 2;
 }
 
 function cssToRef(px, py) {
@@ -385,7 +441,65 @@ function refToCss(pt) {
 }
 
 function getScratchLineWidth() {
-  return Math.max(2.6, Math.min(4.0, 3.2 * scratchState.scale));
+  return Math.max(2.6, Math.min(3.8, 3.0 * scratchState.scale));
+}
+
+function applyScratchGuideClass() {
+  if (!scratchGuideEl) return;
+  if (appState.promptMode === "chinese") {
+    scratchGuideEl.className = "scratch-guide scratch-guide--ruled";
+    return;
+  }
+  const isWide = scratchState.orientation === "landscape";
+  if (scratchState.ghostMode === "single") {
+    scratchGuideEl.className = isWide
+      ? "scratch-guide scratch-guide--single-wide"
+      : "scratch-guide scratch-guide--single";
+  } else if (scratchState.ghostMode === "double") {
+    scratchGuideEl.className = isWide
+      ? "scratch-guide scratch-guide--double-wide"
+      : "scratch-guide scratch-guide--double";
+  } else {
+    scratchGuideEl.className = isWide
+      ? "scratch-guide scratch-guide--wide-landscape"
+      : "scratch-guide scratch-guide--wide";
+  }
+}
+
+function positionScratchGhost() {
+  if (!scratchGhostEl || scratchGhostEl.hidden || !scratchState.ghostText) return;
+  const { scale, offsetX, offsetY, ghostMode, ghostText } = scratchState;
+  const frame = getScratchFrame();
+  const box = frame.boxes[ghostMode] || frame.boxes.single;
+
+  scratchGhostEl.style.left = `${offsetX + box.x * scale}px`;
+  scratchGhostEl.style.top = `${offsetY + box.y * scale}px`;
+  scratchGhostEl.style.width = `${box.w * scale}px`;
+  scratchGhostEl.style.height = `${box.h * scale}px`;
+
+  if (ghostMode === "double") {
+    const chars = [...ghostText];
+    scratchGhostEl.style.gap = `${box.gap * scale}px`;
+    scratchGhostEl.style.fontSize = `${Math.round(box.h * scale * 0.78)}px`;
+    scratchGhostEl.innerHTML = "";
+    chars.slice(0, 2).forEach((ch) => {
+      const cell = document.createElement("span");
+      cell.className = "scratch-ghost-cell";
+      cell.style.width = `${box.cellW * scale}px`;
+      cell.textContent = ch;
+      scratchGhostEl.appendChild(cell);
+    });
+  } else if (ghostMode === "wide") {
+    const charLen = Math.max(3, [...ghostText].length);
+    const size = Math.min(box.h * 0.74, (box.w / charLen) * 0.86) * scale;
+    scratchGhostEl.style.gap = "0px";
+    scratchGhostEl.style.fontSize = `${Math.round(size)}px`;
+    scratchGhostEl.textContent = ghostText;
+  } else {
+    scratchGhostEl.style.gap = "0px";
+    scratchGhostEl.style.fontSize = `${Math.round(box.h * scale * 0.78)}px`;
+    scratchGhostEl.textContent = ghostText;
+  }
 }
 
 function drawStrokeOnCtx(stroke) {
@@ -436,7 +550,6 @@ function syncScratchButtons() {
     scratchState.strokes.length > 0 || scratchState.activeStroke !== null;
   if (scratchUndoBtn) scratchUndoBtn.disabled = !hasInk;
   if (scratchClearBtn) scratchClearBtn.disabled = !hasInk;
-  if (scratchHintEl) scratchHintEl.classList.toggle("is-faded", hasInk);
 }
 
 function resizeScratchCanvas() {
@@ -457,6 +570,7 @@ function resizeScratchCanvas() {
 
   scratchCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   updateScratchTransform(rect.width, rect.height);
+  positionScratchGhost();
   redrawScratchCanvas();
 }
 
@@ -479,6 +593,10 @@ function undoScratchStroke() {
 
 function applyScratchpadLayout() {
   const enabled = isScratchpadEnabled();
+  const inStudyScratch = enabled && appState.view === "study";
+  if (appShellEl) {
+    appShellEl.classList.toggle("app-shell--scratchpad", inStudyScratch);
+  }
   studyViewEl.classList.toggle("study-view--scratchpad", enabled);
   deckStackEl.classList.toggle("deck-stack--scratchpad", enabled);
   cardEl.classList.toggle("is-scratchpad", enabled);
@@ -500,33 +618,31 @@ function updateScratchVisuals(card) {
   if (!isScratchpadEnabled() || !card) return;
 
   if (appState.promptMode === "chinese") {
-    scratchGuideEl.className = "scratch-guide scratch-guide--ruled";
-    scratchHintEl.textContent = "Write pinyin or English";
+    scratchState.ghostText = "";
     scratchGhostEl.hidden = true;
     scratchGhostEl.textContent = "";
+    applyScratchGuideClass();
     return;
   }
 
   const charLen = [...card.chinese].length;
   if (charLen <= 1) {
-    scratchGuideEl.className = "scratch-guide scratch-guide--single";
-    scratchGhostEl.className = "scratch-ghost";
+    scratchState.ghostMode = "single";
   } else if (charLen === 2) {
-    scratchGuideEl.className = "scratch-guide scratch-guide--double";
-    scratchGhostEl.className = "scratch-ghost scratch-ghost--double";
+    scratchState.ghostMode = "double";
   } else {
-    scratchGuideEl.className = "scratch-guide scratch-guide--wide";
-    scratchGhostEl.className = "scratch-ghost scratch-ghost--wide";
+    scratchState.ghostMode = "wide";
   }
-
-  scratchHintEl.textContent =
-    appState.promptMode === "english"
-      ? "Write character & pinyin"
-      : "Write character or English";
+  applyScratchGuideClass();
 
   const showGhost = Boolean(appState.revealed.chinese);
+  scratchState.ghostText = showGhost ? card.chinese : "";
   scratchGhostEl.hidden = !showGhost;
-  scratchGhostEl.textContent = showGhost ? card.chinese : "";
+  if (showGhost) {
+    positionScratchGhost();
+  } else {
+    scratchGhostEl.textContent = "";
+  }
 }
 
 if (typeof ResizeObserver !== "undefined" && scratchPadEl) {
@@ -891,6 +1007,9 @@ function showMenuView() {
   clearStatus();
   disarmResetButton();
   appState.view = "menu";
+  if (appShellEl) {
+    appShellEl.classList.remove("app-shell--scratchpad");
+  }
   studyViewEl.hidden = true;
   menuViewEl.hidden = false;
   renderMenu();
@@ -913,6 +1032,9 @@ function startSession(chapterNumber, mode, { pushHistory = true } = {}) {
   appState.chapterNumber = chapterNumber;
   appState.mode = mode;
 
+  const compactTitle = isScratchpadEnabled();
+  studyViewEl.classList.toggle("study-view--test", mode === "test");
+
   if (mode === "focus") {
     const chapter = getChapterByNumber(chapterNumber);
     const cards = getChapterCards(chapter, appState.cardType);
@@ -926,7 +1048,9 @@ function startSession(chapterNumber, mode, { pushHistory = true } = {}) {
 
     modeBadgeEl.textContent = `Focus · ${getCardTypeTag()}`;
     modeBadgeEl.classList.remove("mode-badge--test");
-    sessionTitleEl.textContent = `Chapter ${chapter.number}`;
+    sessionTitleEl.textContent = compactTitle
+      ? `Ch ${chapter.number}`
+      : `Chapter ${chapter.number}`;
     secondaryRowEl.classList.remove("secondary-row--test");
     boostBtn.hidden = true;
     prevBtnLabelEl.textContent = "Previous";
@@ -938,8 +1062,13 @@ function startSession(chapterNumber, mode, { pushHistory = true } = {}) {
     drawNextTestCard();
     modeBadgeEl.textContent = `Test · ${getCardTypeTag()}`;
     modeBadgeEl.classList.add("mode-badge--test");
-    sessionTitleEl.textContent =
-      chapterNumber === 1 ? "Chapter 1" : `Chapters 1–${chapterNumber}`;
+    sessionTitleEl.textContent = compactTitle
+      ? chapterNumber === 1
+        ? "Ch 1"
+        : `Ch 1–${chapterNumber}`
+      : chapterNumber === 1
+        ? "Chapter 1"
+        : `Chapters 1–${chapterNumber}`;
     secondaryRowEl.classList.add("secondary-row--test");
     boostBtn.hidden = false;
     prevBtnLabelEl.textContent = "Prev";
@@ -1098,6 +1227,7 @@ function renderCard({ animate = false, direction = "next" } = {}) {
   const applyContent = () => {
     const promptMode = appState.promptMode;
     const promptText = current[promptMode];
+    const scratchOn = isScratchpadEnabled();
 
     wordEl.textContent = promptText;
     wordEl.className = "card-word";
@@ -1124,24 +1254,33 @@ function renderCard({ animate = false, direction = "next" } = {}) {
       }
     }
 
-    const kindSuffix =
-      appState.cardType === "both"
-        ? current.kind === "compound"
-          ? " · Compound"
-          : " · Character"
-        : "";
     const boost = getCardBoost(current.key);
     const boostLevel = formatBoostLevel(boost);
-    let boostSuffix = "";
+    let boostLabel = "";
+    let compactBoostTag = "";
     if (boost > 1) {
-      boostSuffix = ` · Boosted ×${boostLevel}`;
+      boostLabel = `Boosted ×${boostLevel}`;
+      compactBoostTag = ` · ×${boostLevel}`;
     } else if (boost > BOOST_COOLDOWN) {
-      boostSuffix = " · Boosted";
+      boostLabel = "Boosted";
+      compactBoostTag = " · ★";
     } else if (boost > 0) {
-      boostSuffix = " · 1 pass left";
+      boostLabel = "1 pass left";
+      compactBoostTag = " · 1 left";
     }
-    cardChapterEl.textContent = `Chapter ${current.chapterNumber}${kindSuffix}${boostSuffix}`;
-    cardChapterEl.classList.toggle("card-chapter--boosted", boost > 0);
+
+    if (scratchOn) {
+      cardChapterEl.hidden = true;
+      cardChapterEl.textContent = "";
+      cardChapterEl.classList.remove("card-chapter--boosted");
+      cardEl.classList.remove("flashcard--no-header");
+    } else {
+      const showBadge = Boolean(boostLabel);
+      cardChapterEl.hidden = !showBadge;
+      cardChapterEl.textContent = boostLabel;
+      cardChapterEl.classList.toggle("card-chapter--boosted", showBadge);
+      cardEl.classList.toggle("flashcard--no-header", !showBadge);
+    }
 
     renderReveals(current);
     renderBoostButton(current);
@@ -1152,10 +1291,13 @@ function renderCard({ animate = false, direction = "next" } = {}) {
 
       cardEl.setAttribute(
         "aria-label",
-        `Chapter ${current.chapterNumber}, card ${position} of ${total}: ${promptText}. Tap for next card.`
+        `Card ${position} of ${total}: ${promptText}.${scratchOn ? "" : " Tap for next card."}`
       );
       roundBadgeEl.textContent = `Round ${appState.focusRound}`;
-      progressTextEl.textContent = `${position} / ${total}`;
+      progressTextEl.textContent = scratchOn
+        ? `${position} / ${total}${compactBoostTag}`
+        : `${position} / ${total}`;
+      progressTextEl.classList.toggle("is-boosted", scratchOn && boost > 0);
       progressFillEl.style.width = `${(position / total) * 100}%`;
       progressTrackEl.setAttribute("aria-valuenow", String(position));
       progressTrackEl.setAttribute("aria-valuemax", String(total));
@@ -1167,10 +1309,13 @@ function renderCard({ animate = false, direction = "next" } = {}) {
 
       cardEl.setAttribute(
         "aria-label",
-        `Test card ${cardNumber}, from Chapter ${current.chapterNumber}: ${promptText}. Tap for next card.`
+        `Test card ${cardNumber}: ${promptText}.${scratchOn ? "" : " Tap for next card."}`
       );
       roundBadgeEl.textContent = `Card ${cardNumber}`;
-      progressTextEl.textContent = `${seenCount} / ${totalPool} seen`;
+      progressTextEl.textContent = scratchOn
+        ? `${seenCount} / ${totalPool}${compactBoostTag}`
+        : `${seenCount} / ${totalPool} seen`;
+      progressTextEl.classList.toggle("is-boosted", scratchOn && boost > 0);
       progressFillEl.style.width = `${(seenCount / totalPool) * 100}%`;
       progressTrackEl.setAttribute("aria-valuenow", String(seenCount));
       progressTrackEl.setAttribute("aria-valuemax", String(totalPool));
