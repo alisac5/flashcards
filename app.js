@@ -20,6 +20,7 @@ const BOOST_COOLDOWN = 0.5;
 const STORAGE_KEYS = {
   cardType: "flashcards.cardType",
   promptMode: "flashcards.promptMode",
+  scratchpad: "flashcards.scratchpad",
   memory: "flashcards.memory.v1",
 };
 
@@ -241,6 +242,11 @@ const appState = {
     ["english", "chinese", "pinyin"],
     "english"
   ),
+  scratchpad: loadPreference(
+    STORAGE_KEYS.scratchpad,
+    ["off", "on"],
+    "off"
+  ),
 
   // Reveal toggles for the currently shown card
   revealed: {
@@ -279,6 +285,7 @@ const chapterFilterEl = document.getElementById("chapter-filter");
 const chapterListEl = document.getElementById("chapter-list");
 const cardTypeButtons = document.querySelectorAll("[data-card-type]");
 const promptModeButtons = document.querySelectorAll("[data-prompt-mode]");
+const scratchpadButtons = document.querySelectorAll("[data-scratchpad]");
 
 const menuBtn = document.getElementById("menu-btn");
 const modeBadgeEl = document.getElementById("mode-badge");
@@ -288,6 +295,7 @@ const progressTextEl = document.getElementById("progress-text");
 const progressFillEl = document.getElementById("progress-fill");
 const progressTrackEl = document.getElementById("progress-track");
 
+const deckStackEl = document.getElementById("deck-stack");
 const cardEl = document.getElementById("flashcard");
 const cardChapterEl = document.getElementById("card-chapter");
 const wordEl = document.getElementById("card-word");
@@ -298,7 +306,17 @@ const revealSlot1ValueEl = document.getElementById("reveal-slot-1-value");
 const revealSlot2El = document.getElementById("reveal-slot-2");
 const revealSlot2LabelEl = document.getElementById("reveal-slot-2-label");
 const revealSlot2ValueEl = document.getElementById("reveal-slot-2-value");
+const cardHintEl = document.getElementById("card-hint");
 const statusBannerEl = document.getElementById("status-banner");
+
+const scratchStageEl = document.getElementById("scratch-stage");
+const scratchPadEl = document.getElementById("scratch-pad");
+const scratchGuideEl = document.getElementById("scratch-guide");
+const scratchGhostEl = document.getElementById("scratch-ghost");
+const scratchCanvasEl = document.getElementById("scratch-canvas");
+const scratchHintEl = document.getElementById("scratch-hint");
+const scratchUndoBtn = document.getElementById("scratch-undo-btn");
+const scratchClearBtn = document.getElementById("scratch-clear-btn");
 
 const reveal1Btn = document.getElementById("reveal-1-btn");
 const reveal1LabelEl = document.getElementById("reveal-1-label");
@@ -317,6 +335,208 @@ let transitionTimer = null;
 let statusTimer = null;
 let resetArmedTimer = null;
 let isResetArmed = false;
+
+/* ==========================================================================
+   On-card drawing scratchpad engine
+   ========================================================================== */
+
+// Reference coordinate frame matching the SVG guide viewBox (320 x 210)
+const SCRATCH_REF_W = 320;
+const SCRATCH_REF_H = 210;
+const SCRATCH_INK_COLOR = "#2d241e";
+
+const scratchCtx = scratchCanvasEl ? scratchCanvasEl.getContext("2d") : null;
+const scratchState = {
+  strokes: [], // Array of strokes; each stroke is Array<{ vx, vy }> in ref coords
+  activeStroke: null,
+  activePointerId: null,
+  cssWidth: 0,
+  cssHeight: 0,
+  scale: 1,
+  offsetX: 0,
+  offsetY: 0,
+};
+
+function isScratchpadEnabled() {
+  return appState.scratchpad === "on";
+}
+
+function updateScratchTransform(cssWidth, cssHeight) {
+  scratchState.cssWidth = cssWidth;
+  scratchState.cssHeight = cssHeight;
+  const scale = Math.min(cssWidth / SCRATCH_REF_W, cssHeight / SCRATCH_REF_H) || 1;
+  scratchState.scale = scale;
+  scratchState.offsetX = (cssWidth - SCRATCH_REF_W * scale) / 2;
+  scratchState.offsetY = (cssHeight - SCRATCH_REF_H * scale) / 2;
+}
+
+function cssToRef(px, py) {
+  return {
+    vx: (px - scratchState.offsetX) / scratchState.scale,
+    vy: (py - scratchState.offsetY) / scratchState.scale,
+  };
+}
+
+function refToCss(pt) {
+  return {
+    x: scratchState.offsetX + pt.vx * scratchState.scale,
+    y: scratchState.offsetY + pt.vy * scratchState.scale,
+  };
+}
+
+function getScratchLineWidth() {
+  return Math.max(2.6, Math.min(4.0, 3.2 * scratchState.scale));
+}
+
+function drawStrokeOnCtx(stroke) {
+  if (!scratchCtx || stroke.length === 0) return;
+
+  const lineWidth = getScratchLineWidth();
+  scratchCtx.strokeStyle = SCRATCH_INK_COLOR;
+  scratchCtx.fillStyle = SCRATCH_INK_COLOR;
+  scratchCtx.lineWidth = lineWidth;
+  scratchCtx.lineCap = "round";
+  scratchCtx.lineJoin = "round";
+
+  const p0 = refToCss(stroke[0]);
+  if (stroke.length === 1) {
+    scratchCtx.beginPath();
+    scratchCtx.arc(p0.x, p0.y, lineWidth / 2, 0, Math.PI * 2);
+    scratchCtx.fill();
+    return;
+  }
+
+  scratchCtx.beginPath();
+  scratchCtx.moveTo(p0.x, p0.y);
+
+  for (let i = 1; i < stroke.length - 1; i += 1) {
+    const curr = refToCss(stroke[i]);
+    const next = refToCss(stroke[i + 1]);
+    const midX = (curr.x + next.x) / 2;
+    const midY = (curr.y + next.y) / 2;
+    scratchCtx.quadraticCurveTo(curr.x, curr.y, midX, midY);
+  }
+
+  const last = refToCss(stroke[stroke.length - 1]);
+  scratchCtx.lineTo(last.x, last.y);
+  scratchCtx.stroke();
+}
+
+function redrawScratchCanvas() {
+  if (!scratchCtx || !scratchCanvasEl) return;
+  scratchCtx.clearRect(0, 0, scratchState.cssWidth, scratchState.cssHeight);
+  scratchState.strokes.forEach(drawStrokeOnCtx);
+  if (scratchState.activeStroke) {
+    drawStrokeOnCtx(scratchState.activeStroke);
+  }
+}
+
+function syncScratchButtons() {
+  const hasInk =
+    scratchState.strokes.length > 0 || scratchState.activeStroke !== null;
+  if (scratchUndoBtn) scratchUndoBtn.disabled = !hasInk;
+  if (scratchClearBtn) scratchClearBtn.disabled = !hasInk;
+  if (scratchHintEl) scratchHintEl.classList.toggle("is-faded", hasInk);
+}
+
+function resizeScratchCanvas() {
+  if (!scratchCanvasEl || !scratchCtx || !scratchPadEl || !isScratchpadEnabled()) {
+    return;
+  }
+  const rect = scratchPadEl.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const pixelW = Math.round(rect.width * dpr);
+  const pixelH = Math.round(rect.height * dpr);
+
+  if (scratchCanvasEl.width !== pixelW || scratchCanvasEl.height !== pixelH) {
+    scratchCanvasEl.width = pixelW;
+    scratchCanvasEl.height = pixelH;
+  }
+
+  scratchCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  updateScratchTransform(rect.width, rect.height);
+  redrawScratchCanvas();
+}
+
+function clearScratchpad() {
+  scratchState.strokes = [];
+  scratchState.activeStroke = null;
+  scratchState.activePointerId = null;
+  if (scratchCtx) {
+    scratchCtx.clearRect(0, 0, scratchState.cssWidth, scratchState.cssHeight);
+  }
+  syncScratchButtons();
+}
+
+function undoScratchStroke() {
+  if (scratchState.strokes.length === 0) return;
+  scratchState.strokes.pop();
+  redrawScratchCanvas();
+  syncScratchButtons();
+}
+
+function applyScratchpadLayout() {
+  const enabled = isScratchpadEnabled();
+  studyViewEl.classList.toggle("study-view--scratchpad", enabled);
+  deckStackEl.classList.toggle("deck-stack--scratchpad", enabled);
+  cardEl.classList.toggle("is-scratchpad", enabled);
+  scratchStageEl.hidden = !enabled;
+  cardHintEl.hidden = enabled;
+
+  if (enabled) {
+    cardEl.setAttribute("role", "region");
+    cardEl.setAttribute("tabindex", "-1");
+    window.requestAnimationFrame(resizeScratchCanvas);
+  } else {
+    cardEl.setAttribute("role", "button");
+    cardEl.setAttribute("tabindex", "0");
+    clearScratchpad();
+  }
+}
+
+function updateScratchVisuals(card) {
+  if (!isScratchpadEnabled() || !card) return;
+
+  if (appState.promptMode === "chinese") {
+    scratchGuideEl.className = "scratch-guide scratch-guide--ruled";
+    scratchHintEl.textContent = "Write pinyin or English";
+    scratchGhostEl.hidden = true;
+    scratchGhostEl.textContent = "";
+    return;
+  }
+
+  const charLen = [...card.chinese].length;
+  if (charLen <= 1) {
+    scratchGuideEl.className = "scratch-guide scratch-guide--single";
+    scratchGhostEl.className = "scratch-ghost";
+  } else if (charLen === 2) {
+    scratchGuideEl.className = "scratch-guide scratch-guide--double";
+    scratchGhostEl.className = "scratch-ghost scratch-ghost--double";
+  } else {
+    scratchGuideEl.className = "scratch-guide scratch-guide--wide";
+    scratchGhostEl.className = "scratch-ghost scratch-ghost--wide";
+  }
+
+  scratchHintEl.textContent =
+    appState.promptMode === "english"
+      ? "Write character & pinyin"
+      : "Write character or English";
+
+  const showGhost = Boolean(appState.revealed.chinese);
+  scratchGhostEl.hidden = !showGhost;
+  scratchGhostEl.textContent = showGhost ? card.chinese : "";
+}
+
+if (typeof ResizeObserver !== "undefined" && scratchPadEl) {
+  const scratchObserver = new ResizeObserver(() => {
+    if (appState.view === "study" && isScratchpadEnabled()) {
+      resizeScratchCanvas();
+    }
+  });
+  scratchObserver.observe(scratchPadEl);
+}
 
 function clearStatus() {
   window.clearTimeout(statusTimer);
@@ -362,6 +582,12 @@ function syncPreferenceButtons() {
 
   promptModeButtons.forEach((btn) => {
     const active = btn.dataset.promptMode === appState.promptMode;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-checked", String(active));
+  });
+
+  scratchpadButtons.forEach((btn) => {
+    const active = btn.dataset.scratchpad === appState.scratchpad;
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-checked", String(active));
   });
@@ -480,6 +706,9 @@ function renderMenu(filterQuery = chapterFilterEl.value) {
       appState.promptMode === "chinese"
         ? "chapter-preview chapter-preview--cjk"
         : "chapter-preview";
+    if (appState.promptMode === "chinese") {
+      preview.lang = "zh-Hans";
+    }
     preview.textContent =
       chapterCards.length > 0
         ? chapterCards
@@ -678,6 +907,7 @@ function startSession(chapterNumber, mode, { pushHistory = true } = {}) {
   clearStatus();
   disarmResetButton();
   resetReveals();
+  clearScratchpad();
 
   appState.view = "study";
   appState.chapterNumber = chapterNumber;
@@ -718,6 +948,7 @@ function startSession(chapterNumber, mode, { pushHistory = true } = {}) {
 
   menuViewEl.hidden = true;
   studyViewEl.hidden = false;
+  applyScratchpadLayout();
 
   if (pushHistory && window.history && window.history.pushState) {
     window.history.pushState(
@@ -727,6 +958,7 @@ function startSession(chapterNumber, mode, { pushHistory = true } = {}) {
         mode,
         cardType: appState.cardType,
         promptMode: appState.promptMode,
+        scratchpad: appState.scratchpad,
       },
       ""
     );
@@ -766,6 +998,11 @@ function renderReveals(card) {
     revealSlot1LabelEl.textContent = FIELD_META[field1].label;
     revealSlot1ValueEl.textContent = card[field1];
     revealSlot1ValueEl.className = `reveal-item-value reveal-item-value--${field1}`;
+    if (field1 === "chinese") {
+      revealSlot1ValueEl.lang = "zh-Hans";
+    } else {
+      revealSlot1ValueEl.removeAttribute("lang");
+    }
   }
 
   revealSlot2El.hidden = !show2;
@@ -773,6 +1010,16 @@ function renderReveals(card) {
     revealSlot2LabelEl.textContent = FIELD_META[field2].label;
     revealSlot2ValueEl.textContent = card[field2];
     revealSlot2ValueEl.className = `reveal-item-value reveal-item-value--${field2}`;
+    if (field2 === "chinese") {
+      revealSlot2ValueEl.lang = "zh-Hans";
+    } else {
+      revealSlot2ValueEl.removeAttribute("lang");
+    }
+  }
+
+  if (isScratchpadEnabled()) {
+    updateScratchVisuals(card);
+    window.requestAnimationFrame(resizeScratchCanvas);
   }
 }
 
@@ -857,15 +1104,18 @@ function renderCard({ animate = false, direction = "next" } = {}) {
 
     if (promptMode === "chinese") {
       wordEl.classList.add("card-word--chinese");
+      wordEl.lang = "zh-Hans";
       if (promptText.length >= 3) {
         wordEl.classList.add("card-word--long");
       }
     } else if (promptMode === "pinyin") {
+      wordEl.removeAttribute("lang");
       wordEl.classList.add("card-word--pinyin");
       if (promptText.length > 12) {
         wordEl.classList.add("card-word--long");
       }
     } else {
+      wordEl.removeAttribute("lang");
       const isMultiline = promptText.includes("\n") || promptText.length > 22;
       if (isMultiline) {
         wordEl.classList.add("card-word--multiline");
@@ -962,6 +1212,7 @@ function toggleRevealSlot(slotIndex) {
 function goNext() {
   if (appState.view !== "study") return;
   resetReveals();
+  clearScratchpad();
 
   if (appState.mode === "focus") {
     const chapter = getChapterByNumber(appState.chapterNumber);
@@ -1027,11 +1278,13 @@ function goPrev() {
     if (appState.focusIndex === 0) return;
     clearStatus();
     resetReveals();
+    clearScratchpad();
     appState.focusIndex -= 1;
   } else {
     if (appState.testIndex === 0) return;
     clearStatus();
     resetReveals();
+    clearScratchpad();
     appState.testIndex -= 1;
   }
 
@@ -1041,6 +1294,7 @@ function goPrev() {
 function reshuffleNow() {
   if (appState.view !== "study") return;
   resetReveals();
+  clearScratchpad();
 
   if (appState.mode === "focus") {
     const chapter = getChapterByNumber(appState.chapterNumber);
@@ -1090,6 +1344,16 @@ promptModeButtons.forEach((btn) => {
   });
 });
 
+scratchpadButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const nextVal = btn.dataset.scratchpad;
+    if (!nextVal || nextVal === appState.scratchpad) return;
+    appState.scratchpad = nextVal;
+    savePreference(STORAGE_KEYS.scratchpad, nextVal);
+    syncPreferenceButtons();
+  });
+});
+
 resetMemoryBtn.addEventListener("click", () => {
   if (resetMemoryBtn.disabled) return;
 
@@ -1120,16 +1384,115 @@ window.addEventListener("popstate", (event) => {
   if (state && state.view === "study") {
     if (state.cardType) appState.cardType = state.cardType;
     if (state.promptMode) appState.promptMode = state.promptMode;
+    if (state.scratchpad) appState.scratchpad = state.scratchpad;
     startSession(state.chapterNumber, state.mode, { pushHistory: false });
   } else {
     showMenuView();
   }
 });
 
+if (scratchCanvasEl) {
+  const getCanvasPoint = (event) => {
+    const rect = scratchCanvasEl.getBoundingClientRect();
+    return {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+    };
+  };
+
+  scratchCanvasEl.addEventListener("pointerdown", (event) => {
+    if (!isScratchpadEnabled()) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (scratchState.activePointerId !== null) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (scratchState.cssWidth < 10 || scratchState.cssHeight < 10) {
+      resizeScratchCanvas();
+    }
+
+    scratchState.activePointerId = event.pointerId;
+    try {
+      scratchCanvasEl.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore synthetic events without active pointer capture support
+    }
+
+    const pt = getCanvasPoint(event);
+    scratchState.activeStroke = [cssToRef(pt.x, pt.y)];
+    redrawScratchCanvas();
+    syncScratchButtons();
+  });
+
+  scratchCanvasEl.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== scratchState.activePointerId || !scratchState.activeStroke) {
+      return;
+    }
+    event.preventDefault();
+
+    const pt = getCanvasPoint(event);
+    const refPt = cssToRef(pt.x, pt.y);
+    const prevRef = scratchState.activeStroke[scratchState.activeStroke.length - 1];
+    const prevCss = refToCss(prevRef);
+    const dx = pt.x - prevCss.x;
+    const dy = pt.y - prevCss.y;
+
+    if (dx * dx + dy * dy < 1.5) return;
+
+    scratchState.activeStroke.push(refPt);
+    redrawScratchCanvas();
+  });
+
+  const finishStroke = (event) => {
+    if (event.pointerId !== scratchState.activePointerId) return;
+    if (scratchState.activeStroke && scratchState.activeStroke.length > 0) {
+      scratchState.strokes.push(scratchState.activeStroke);
+    }
+    scratchState.activeStroke = null;
+    scratchState.activePointerId = null;
+    try {
+      if (scratchCanvasEl.hasPointerCapture(event.pointerId)) {
+        scratchCanvasEl.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
+    redrawScratchCanvas();
+    syncScratchButtons();
+  };
+
+  scratchCanvasEl.addEventListener("pointerup", finishStroke);
+  scratchCanvasEl.addEventListener("pointercancel", finishStroke);
+}
+
+if (scratchUndoBtn) {
+  scratchUndoBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    undoScratchStroke();
+  });
+}
+
+if (scratchClearBtn) {
+  scratchClearBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    clearScratchpad();
+  });
+}
+
 reveal1Btn.addEventListener("click", () => toggleRevealSlot(0));
 reveal2Btn.addEventListener("click", () => toggleRevealSlot(1));
 nextBtn.addEventListener("click", goNext);
-cardEl.addEventListener("click", goNext);
+cardEl.addEventListener("click", () => {
+  if (!isScratchpadEnabled()) goNext();
+});
+cardEl.addEventListener("keydown", (event) => {
+  if (isScratchpadEnabled()) return;
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    goNext();
+  }
+});
 prevBtn.addEventListener("click", goPrev);
 boostBtn.addEventListener("click", toggleTestMore);
 shuffleBtn.addEventListener("click", reshuffleNow);
@@ -1140,6 +1503,13 @@ chapterFilterEl.addEventListener("input", (event) => {
 
 document.addEventListener("keydown", (event) => {
   if (appState.view !== "study") return;
+
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && isScratchpadEnabled()) {
+    event.preventDefault();
+    undoScratchStroke();
+    return;
+  }
+
   if (event.metaKey || event.ctrlKey || event.altKey) return;
 
   if (event.key === "ArrowRight") {
@@ -1160,6 +1530,12 @@ document.addEventListener("keydown", (event) => {
   } else if (event.key === "m" || event.key === "M") {
     event.preventDefault();
     toggleTestMore();
+  } else if ((event.key === "z" || event.key === "Z") && isScratchpadEnabled()) {
+    event.preventDefault();
+    undoScratchStroke();
+  } else if ((event.key === "c" || event.key === "C") && isScratchpadEnabled()) {
+    event.preventDefault();
+    clearScratchpad();
   } else if (event.key === "Escape") {
     event.preventDefault();
     menuBtn.click();

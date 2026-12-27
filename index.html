@@ -20,10 +20,18 @@
     <link rel="apple-touch-icon" href="./icon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
 
+    <link
+      rel="preload"
+      href="./fonts/wenkai-gb-subset.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Noto+Serif+SC:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
@@ -123,6 +131,40 @@
             </div>
           </div>
 
+          <div class="setting-row setting-row--inline">
+            <div class="setting-label-group">
+              <span class="setting-label" id="scratchpad-label">Scratchpad</span>
+              <span class="setting-hint">Draw characters or pinyin on card</span>
+            </div>
+            <div
+              id="scratchpad-group"
+              class="segmented segmented--two"
+              role="radiogroup"
+              aria-labelledby="scratchpad-label"
+            >
+              <button
+                type="button"
+                id="scratchpad-off-btn"
+                class="segmented-btn is-active"
+                role="radio"
+                aria-checked="true"
+                data-scratchpad="off"
+              >
+                Off
+              </button>
+              <button
+                type="button"
+                id="scratchpad-on-btn"
+                class="segmented-btn"
+                role="radio"
+                aria-checked="false"
+                data-scratchpad="on"
+              >
+                On
+              </button>
+            </div>
+          </div>
+
           <div class="memory-bar" aria-label="Saved study memory">
             <span id="memory-summary" class="memory-summary">No saved memory yet</span>
             <button type="button" id="reset-memory-btn" class="btn-memory-reset" disabled>
@@ -196,13 +238,14 @@
         </header>
 
         <main class="stage">
-          <div class="deck-stack">
+          <div id="deck-stack" class="deck-stack">
             <div class="stack-layer stack-layer--back" aria-hidden="true"></div>
             <div class="stack-layer stack-layer--mid" aria-hidden="true"></div>
-            <button
-              type="button"
+            <div
               id="flashcard"
               class="flashcard"
+              role="button"
+              tabindex="0"
               aria-label="Current flashcard. Tap to show the next card."
             >
               <span id="card-chapter" class="card-chapter">Chapter 1</span>
@@ -219,8 +262,32 @@
                   </div>
                 </div>
               </div>
-              <span class="card-hint" aria-hidden="true">Tap card or Next for next card</span>
-            </button>
+
+              <div id="scratch-stage" class="scratch-stage" hidden>
+                <div id="scratch-pad" class="scratch-pad">
+                  <div id="scratch-guide" class="scratch-guide" aria-hidden="true"></div>
+                  <div id="scratch-ghost" class="scratch-ghost" lang="zh-Hans" aria-hidden="true" hidden></div>
+                  <canvas
+                    id="scratch-canvas"
+                    class="scratch-canvas"
+                    aria-label="Drawing scratchpad for writing characters or pinyin"
+                  ></canvas>
+                </div>
+                <div class="scratch-toolbar">
+                  <span id="scratch-hint" class="scratch-hint">Write character or pinyin</span>
+                  <div class="scratch-actions">
+                    <button type="button" id="scratch-undo-btn" class="btn-scratch" disabled>
+                      Undo
+                    </button>
+                    <button type="button" id="scratch-clear-btn" class="btn-scratch" disabled>
+                      Clear
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <span id="card-hint" class="card-hint" aria-hidden="true">Tap card or Next for next card</span>
+            </div>
           </div>
 
           <div id="status-banner" class="status-banner" role="status" aria-live="polite"></div>
