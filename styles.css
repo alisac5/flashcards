@@ -1,6 +1,6 @@
 @font-face {
-  font-family: "LXGW WenKai GB";
-  src: url("./fonts/lxgw-wenkai-gb-subset.woff2") format("woff2");
+  font-family: "WenKai GB Subset";
+  src: url("./fonts/wenkai-gb-subset.woff2") format("woff2");
   font-style: normal;
   font-weight: 400 600;
   font-display: swap;
@@ -44,7 +44,7 @@
 
   /* Typography */
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
-  --font-cjk: "LXGW WenKai GB", "Kaiti SC", "STKaiti", "KaiTi", "BiauKai", "AR PL UKai CN", "PingFang SC", serif;
+  --font-cjk: "WenKai GB Subset", "Kaiti SC", "STKaiti", "KaiTi", "BiauKai", "AR PL UKai CN", "PingFang SC", serif;
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   /* Radii */
