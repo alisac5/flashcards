@@ -20,10 +20,18 @@
     <link rel="apple-touch-icon" href="./icon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
 
+    <link
+      rel="preload"
+      href="./fonts/lxgw-wenkai-gb-subset.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Noto+Serif+SC:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
@@ -258,7 +266,7 @@
               <div id="scratch-stage" class="scratch-stage" hidden>
                 <div id="scratch-pad" class="scratch-pad">
                   <div id="scratch-guide" class="scratch-guide" aria-hidden="true"></div>
-                  <div id="scratch-ghost" class="scratch-ghost" aria-hidden="true" hidden></div>
+                  <div id="scratch-ghost" class="scratch-ghost" lang="zh-Hans" aria-hidden="true" hidden></div>
                   <canvas
                     id="scratch-canvas"
                     class="scratch-canvas"

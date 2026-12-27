@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "LXGW WenKai GB";
+  src: url("./fonts/lxgw-wenkai-gb-subset.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+}
+
 :root {
   /* Warm stationery palette (HSL) */
   --bg-paper: hsl(36, 33%, 95%);
@@ -36,7 +44,7 @@
 
   /* Typography */
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
-  --font-cjk: "Noto Serif SC", "Songti SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", serif;
+  --font-cjk: "LXGW WenKai GB", "Kaiti SC", "STKaiti", "KaiTi", "BiauKai", "AR PL UKai CN", "PingFang SC", serif;
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   /* Radii */
@@ -759,7 +767,7 @@ body::before {
 .card-word--chinese {
   font-family: var(--font-cjk);
   font-size: clamp(3rem, 14vw, 4.4rem);
-  font-weight: 500;
+  font-weight: 400;
   letter-spacing: 0.04em;
   line-height: 1.15;
 }
@@ -831,7 +839,7 @@ body::before {
 .reveal-item-value--chinese {
   font-family: var(--font-cjk);
   font-size: 1.95rem;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.15;
   letter-spacing: 0.04em;
 }
@@ -997,9 +1005,9 @@ body::before {
   z-index: 1;
   font-family: var(--font-cjk);
   font-size: clamp(4.6rem, 21vw, 6.4rem);
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1;
-  color: hsla(14, 72%, 48%, 0.16);
+  color: hsla(14, 72%, 48%, 0.2);
   letter-spacing: 0.08em;
   user-select: none;
 }

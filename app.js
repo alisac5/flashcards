@@ -706,6 +706,9 @@ function renderMenu(filterQuery = chapterFilterEl.value) {
       appState.promptMode === "chinese"
         ? "chapter-preview chapter-preview--cjk"
         : "chapter-preview";
+    if (appState.promptMode === "chinese") {
+      preview.lang = "zh-Hans";
+    }
     preview.textContent =
       chapterCards.length > 0
         ? chapterCards
@@ -995,6 +998,11 @@ function renderReveals(card) {
     revealSlot1LabelEl.textContent = FIELD_META[field1].label;
     revealSlot1ValueEl.textContent = card[field1];
     revealSlot1ValueEl.className = `reveal-item-value reveal-item-value--${field1}`;
+    if (field1 === "chinese") {
+      revealSlot1ValueEl.lang = "zh-Hans";
+    } else {
+      revealSlot1ValueEl.removeAttribute("lang");
+    }
   }
 
   revealSlot2El.hidden = !show2;
@@ -1002,6 +1010,11 @@ function renderReveals(card) {
     revealSlot2LabelEl.textContent = FIELD_META[field2].label;
     revealSlot2ValueEl.textContent = card[field2];
     revealSlot2ValueEl.className = `reveal-item-value reveal-item-value--${field2}`;
+    if (field2 === "chinese") {
+      revealSlot2ValueEl.lang = "zh-Hans";
+    } else {
+      revealSlot2ValueEl.removeAttribute("lang");
+    }
   }
 
   if (isScratchpadEnabled()) {
@@ -1091,15 +1104,18 @@ function renderCard({ animate = false, direction = "next" } = {}) {
 
     if (promptMode === "chinese") {
       wordEl.classList.add("card-word--chinese");
+      wordEl.lang = "zh-Hans";
       if (promptText.length >= 3) {
         wordEl.classList.add("card-word--long");
       }
     } else if (promptMode === "pinyin") {
+      wordEl.removeAttribute("lang");
       wordEl.classList.add("card-word--pinyin");
       if (promptText.length > 12) {
         wordEl.classList.add("card-word--long");
       }
     } else {
+      wordEl.removeAttribute("lang");
       const isMultiline = promptText.includes("\n") || promptText.length > 22;
       if (isMultiline) {
         wordEl.classList.add("card-word--multiline");
