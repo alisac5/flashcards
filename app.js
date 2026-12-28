@@ -1,4 +1,5 @@
 const CHAPTERS = window.FLASHCARD_CHAPTERS || [];
+const APP_VERSION = "10";
 
 /**
  * Power-law chapter decay in Test mode: w(d) = 1 / (1 + d)^1.2
@@ -1687,5 +1688,57 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-// Initialize Menu
+/* ==========================================================================
+   Startup update check (runs once on app launch/restart)
+   ========================================================================== */
+
+const UPDATE_RELOAD_GUARD_KEY = "flashcards.reloadedVersion";
+
+try {
+  if (window.sessionStorage.getItem(UPDATE_RELOAD_GUARD_KEY) === APP_VERSION) {
+    window.sessionStorage.removeItem(UPDATE_RELOAD_GUARD_KEY);
+  }
+} catch {
+  // Ignore storage errors
+}
+
+function applyAppUpdate(targetVersion) {
+  if (!targetVersion || targetVersion === APP_VERSION) return false;
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("v") === targetVersion) return false;
+    if (window.sessionStorage.getItem(UPDATE_RELOAD_GUARD_KEY) === targetVersion) {
+      return false;
+    }
+    window.sessionStorage.setItem(UPDATE_RELOAD_GUARD_KEY, targetVersion);
+    url.searchParams.set("v", targetVersion);
+    window.location.replace(url.toString());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function checkForAppUpdateOnStartup() {
+  if (window.location.protocol === "file:") return;
+  try {
+    const res = await window.fetch(`./version.json?t=${Date.now()}`, {
+      cache: "no-store",
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const remoteVersion =
+      data && data.version !== undefined ? String(data.version).trim() : "";
+    if (!remoteVersion || remoteVersion === APP_VERSION) return;
+
+    if (appState.view === "menu") {
+      applyAppUpdate(remoteVersion);
+    }
+  } catch {
+    // Offline or transient network error — ignore silently
+  }
+}
+
+// Initialize Menu and check once on startup for a newer deployed version
 renderMenu();
+checkForAppUpdateOnStartup();
