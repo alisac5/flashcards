@@ -1008,9 +1008,6 @@ function showMenuView() {
   clearStatus();
   disarmResetButton();
   appState.view = "menu";
-  if (pendingUpdateVersion && applyAppUpdate(pendingUpdateVersion)) {
-    return;
-  }
   if (appShellEl) {
     appShellEl.classList.remove("app-shell--scratchpad");
   }
@@ -1692,13 +1689,10 @@ document.addEventListener("keydown", (event) => {
 });
 
 /* ==========================================================================
-   Automatic update check (keeps iOS Home Screen web app fresh)
+   Startup update check (runs once on app launch/restart)
    ========================================================================== */
 
 const UPDATE_RELOAD_GUARD_KEY = "flashcards.reloadedVersion";
-const UPDATE_CHECK_MIN_INTERVAL_MS = 30000;
-let lastUpdateCheckAt = 0;
-let pendingUpdateVersion = null;
 
 try {
   if (window.sessionStorage.getItem(UPDATE_RELOAD_GUARD_KEY) === APP_VERSION) {
@@ -1725,14 +1719,10 @@ function applyAppUpdate(targetVersion) {
   }
 }
 
-async function checkForAppUpdate({ force = false } = {}) {
+async function checkForAppUpdateOnStartup() {
   if (window.location.protocol === "file:") return;
-  const now = Date.now();
-  if (!force && now - lastUpdateCheckAt < UPDATE_CHECK_MIN_INTERVAL_MS) return;
-  lastUpdateCheckAt = now;
-
   try {
-    const res = await window.fetch(`./version.json?t=${now}`, {
+    const res = await window.fetch(`./version.json?t=${Date.now()}`, {
       cache: "no-store",
     });
     if (!res.ok) return;
@@ -1743,26 +1733,12 @@ async function checkForAppUpdate({ force = false } = {}) {
 
     if (appState.view === "menu") {
       applyAppUpdate(remoteVersion);
-    } else {
-      pendingUpdateVersion = remoteVersion;
     }
   } catch {
     // Offline or transient network error — ignore silently
   }
 }
 
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") {
-    checkForAppUpdate();
-  }
-});
-
-window.addEventListener("pageshow", (event) => {
-  if (event.persisted) {
-    checkForAppUpdate({ force: true });
-  }
-});
-
-// Initialize Menu and check for newer deployed version
+// Initialize Menu and check once on startup for a newer deployed version
 renderMenu();
-checkForAppUpdate({ force: true });
+checkForAppUpdateOnStartup();
