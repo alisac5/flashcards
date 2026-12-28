@@ -1,4 +1,5 @@
 const CHAPTERS = window.FLASHCARD_CHAPTERS || [];
+const APP_VERSION = "10";
 
 /**
  * Power-law chapter decay in Test mode: w(d) = 1 / (1 + d)^1.2
@@ -1007,6 +1008,9 @@ function showMenuView() {
   clearStatus();
   disarmResetButton();
   appState.view = "menu";
+  if (pendingUpdateVersion && applyAppUpdate(pendingUpdateVersion)) {
+    return;
+  }
   if (appShellEl) {
     appShellEl.classList.remove("app-shell--scratchpad");
   }
@@ -1687,5 +1691,78 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-// Initialize Menu
+/* ==========================================================================
+   Automatic update check (keeps iOS Home Screen web app fresh)
+   ========================================================================== */
+
+const UPDATE_RELOAD_GUARD_KEY = "flashcards.reloadedVersion";
+const UPDATE_CHECK_MIN_INTERVAL_MS = 30000;
+let lastUpdateCheckAt = 0;
+let pendingUpdateVersion = null;
+
+try {
+  if (window.sessionStorage.getItem(UPDATE_RELOAD_GUARD_KEY) === APP_VERSION) {
+    window.sessionStorage.removeItem(UPDATE_RELOAD_GUARD_KEY);
+  }
+} catch {
+  // Ignore storage errors
+}
+
+function applyAppUpdate(targetVersion) {
+  if (!targetVersion || targetVersion === APP_VERSION) return false;
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("v") === targetVersion) return false;
+    if (window.sessionStorage.getItem(UPDATE_RELOAD_GUARD_KEY) === targetVersion) {
+      return false;
+    }
+    window.sessionStorage.setItem(UPDATE_RELOAD_GUARD_KEY, targetVersion);
+    url.searchParams.set("v", targetVersion);
+    window.location.replace(url.toString());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function checkForAppUpdate({ force = false } = {}) {
+  if (window.location.protocol === "file:") return;
+  const now = Date.now();
+  if (!force && now - lastUpdateCheckAt < UPDATE_CHECK_MIN_INTERVAL_MS) return;
+  lastUpdateCheckAt = now;
+
+  try {
+    const res = await window.fetch(`./version.json?t=${now}`, {
+      cache: "no-store",
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const remoteVersion =
+      data && data.version !== undefined ? String(data.version).trim() : "";
+    if (!remoteVersion || remoteVersion === APP_VERSION) return;
+
+    if (appState.view === "menu") {
+      applyAppUpdate(remoteVersion);
+    } else {
+      pendingUpdateVersion = remoteVersion;
+    }
+  } catch {
+    // Offline or transient network error — ignore silently
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    checkForAppUpdate();
+  }
+});
+
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) {
+    checkForAppUpdate({ force: true });
+  }
+});
+
+// Initialize Menu and check for newer deployed version
 renderMenu();
+checkForAppUpdate({ force: true });
