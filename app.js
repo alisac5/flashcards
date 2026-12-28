@@ -1,5 +1,5 @@
 const CHAPTERS = window.FLASHCARD_CHAPTERS || [];
-const APP_VERSION = "10";
+const APP_VERSION = "11";
 
 /**
  * Power-law chapter decay in Test mode: w(d) = 1 / (1 + d)^1.2
@@ -366,7 +366,7 @@ const SCRATCH_INK_COLOR = "#2d241e";
 const appShellEl = document.querySelector(".app-shell");
 const scratchCtx = scratchCanvasEl ? scratchCanvasEl.getContext("2d") : null;
 const scratchState = {
-  strokes: [], // Array of strokes; each stroke is Array<{ vx, vy }> in active frame coords
+  strokes: [], // Array of { anchor: string, points: Array<{ u, v }> }
   activeStroke: null,
   activePointerId: null,
   cssWidth: 0,
@@ -395,28 +395,10 @@ function updateScratchTransform(cssWidth, cssHeight) {
 
   const nextOrientation = cssWidth > cssHeight * 1.15 ? "landscape" : "portrait";
   if (nextOrientation !== scratchState.orientation) {
-    const prevW = scratchState.refW;
-    const prevH = scratchState.refH;
     scratchState.orientation = nextOrientation;
     const nextFrame = getScratchFrame();
     scratchState.refW = nextFrame.w;
     scratchState.refH = nextFrame.h;
-
-    // Remap any existing strokes proportionally if the user rotates mid-card
-    const rx = nextFrame.w / prevW;
-    const ry = nextFrame.h / prevH;
-    scratchState.strokes.forEach((stroke) => {
-      stroke.forEach((pt) => {
-        pt.vx *= rx;
-        pt.vy *= ry;
-      });
-    });
-    if (scratchState.activeStroke) {
-      scratchState.activeStroke.forEach((pt) => {
-        pt.vx *= rx;
-        pt.vy *= ry;
-      });
-    }
     applyScratchGuideClass();
   }
 
@@ -427,22 +409,109 @@ function updateScratchTransform(cssWidth, cssHeight) {
   scratchState.offsetY = (cssHeight - scratchState.refH * scale) / 2;
 }
 
-function cssToRef(px, py) {
+/**
+ * Returns an isotropic (1:1 aspect ratio) coordinate frame { cx, cy, unit } in
+ * CSS pixels for a given stroke anchor. Storing points in unit-box coordinates
+ * guarantees drawings never squish or stretch when rotating portrait <-> landscape
+ * and stay locked to their respective 田字格 box(es).
+ */
+function getAnchorTransform(anchor) {
+  const { cssWidth, cssHeight, scale, offsetX, offsetY, ghostMode } = scratchState;
+  const frame = getScratchFrame();
+
+  if (anchor === "ruled") {
+    return {
+      cx: cssWidth / 2,
+      cy: cssHeight / 2,
+      unit: Math.max(40, Math.min(cssWidth, cssHeight)),
+    };
+  }
+
+  if (anchor === "top-buffer") {
+    const activeBox = frame.boxes[ghostMode] || frame.boxes.single;
+    const boxTopCss = offsetY + activeBox.y * scale;
+    const boxWidthCss = activeBox.w * scale;
+    const bufH = Math.max(24, boxTopCss);
+    return {
+      cx: cssWidth / 2,
+      cy: bufH / 2,
+      unit: Math.max(24, Math.min(bufH, boxWidthCss * 0.42)),
+    };
+  }
+
+  if (anchor === "double-left" || anchor === "double-right") {
+    const box = frame.boxes.double;
+    const cellX = anchor === "double-left" ? box.x : box.x + box.cellW + box.gap;
+    return {
+      cx: offsetX + (cellX + box.cellW / 2) * scale,
+      cy: offsetY + (box.y + box.h / 2) * scale,
+      unit: Math.max(24, box.cellW * scale),
+    };
+  }
+
+  if (anchor === "wide") {
+    const box = frame.boxes.wide;
+    return {
+      cx: offsetX + (box.x + box.w / 2) * scale,
+      cy: offsetY + (box.y + box.h / 2) * scale,
+      unit: Math.max(24, box.h * scale),
+    };
+  }
+
+  // Default: "single" square box
+  const box = frame.boxes.single;
   return {
-    vx: (px - scratchState.offsetX) / scratchState.scale,
-    vy: (py - scratchState.offsetY) / scratchState.scale,
+    cx: offsetX + (box.x + box.w / 2) * scale,
+    cy: offsetY + (box.y + box.h / 2) * scale,
+    unit: Math.max(24, box.w * scale),
   };
 }
 
-function refToCss(pt) {
+function chooseStrokeAnchor(px, py) {
+  if (appState.promptMode === "chinese") return "ruled";
+
+  const { scale, offsetX, offsetY, ghostMode } = scratchState;
+  const frame = getScratchFrame();
+  const box = frame.boxes[ghostMode] || frame.boxes.single;
+  const boxTopCss = offsetY + box.y * scale;
+
+  // Scribbles clearly in the open pinyin buffer above the box(es) stay undistorted in the top buffer
+  if (py < boxTopCss - 10) {
+    return "top-buffer";
+  }
+
+  if (ghostMode === "double") {
+    const midXCss = offsetX + (box.x + box.w / 2) * scale;
+    return px < midXCss ? "double-left" : "double-right";
+  }
+
+  if (ghostMode === "wide") return "wide";
+  return "single";
+}
+
+function cssToAnchor(px, py, anchor) {
+  const { cx, cy, unit } = getAnchorTransform(anchor);
   return {
-    x: scratchState.offsetX + pt.vx * scratchState.scale,
-    y: scratchState.offsetY + pt.vy * scratchState.scale,
+    u: (px - cx) / unit,
+    v: (py - cy) / unit,
   };
 }
 
-function getScratchLineWidth() {
-  return Math.max(2.6, Math.min(3.8, 3.0 * scratchState.scale));
+function anchorToCss(pt, anchor) {
+  const { cx, cy, unit } = getAnchorTransform(anchor);
+  return {
+    x: cx + pt.u * unit,
+    y: cy + pt.v * unit,
+  };
+}
+
+function getScratchLineWidth(anchor) {
+  const base = Math.max(2.6, Math.min(3.8, 3.0 * scratchState.scale));
+  if (anchor === "top-buffer") {
+    const { unit } = getAnchorTransform("top-buffer");
+    return Math.max(1.8, Math.min(base, base * (unit / 68)));
+  }
+  return base;
 }
 
 function applyScratchGuideClass() {
@@ -504,17 +573,18 @@ function positionScratchGhost() {
 }
 
 function drawStrokeOnCtx(stroke) {
-  if (!scratchCtx || stroke.length === 0) return;
+  if (!scratchCtx || !stroke || !stroke.points || stroke.points.length === 0) return;
 
-  const lineWidth = getScratchLineWidth();
+  const { anchor, points } = stroke;
+  const lineWidth = getScratchLineWidth(anchor);
   scratchCtx.strokeStyle = SCRATCH_INK_COLOR;
   scratchCtx.fillStyle = SCRATCH_INK_COLOR;
   scratchCtx.lineWidth = lineWidth;
   scratchCtx.lineCap = "round";
   scratchCtx.lineJoin = "round";
 
-  const p0 = refToCss(stroke[0]);
-  if (stroke.length === 1) {
+  const p0 = anchorToCss(points[0], anchor);
+  if (points.length === 1) {
     scratchCtx.beginPath();
     scratchCtx.arc(p0.x, p0.y, lineWidth / 2, 0, Math.PI * 2);
     scratchCtx.fill();
@@ -524,15 +594,15 @@ function drawStrokeOnCtx(stroke) {
   scratchCtx.beginPath();
   scratchCtx.moveTo(p0.x, p0.y);
 
-  for (let i = 1; i < stroke.length - 1; i += 1) {
-    const curr = refToCss(stroke[i]);
-    const next = refToCss(stroke[i + 1]);
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const curr = anchorToCss(points[i], anchor);
+    const next = anchorToCss(points[i + 1], anchor);
     const midX = (curr.x + next.x) / 2;
     const midY = (curr.y + next.y) / 2;
     scratchCtx.quadraticCurveTo(curr.x, curr.y, midX, midY);
   }
 
-  const last = refToCss(stroke[stroke.length - 1]);
+  const last = anchorToCss(points[points.length - 1], anchor);
   scratchCtx.lineTo(last.x, last.y);
   scratchCtx.stroke();
 }
@@ -1566,7 +1636,11 @@ if (scratchCanvasEl) {
     }
 
     const pt = getCanvasPoint(event);
-    scratchState.activeStroke = [cssToRef(pt.x, pt.y)];
+    const anchor = chooseStrokeAnchor(pt.x, pt.y);
+    scratchState.activeStroke = {
+      anchor,
+      points: [cssToAnchor(pt.x, pt.y, anchor)],
+    };
     redrawScratchCanvas();
     syncScratchButtons();
   });
@@ -1578,21 +1652,21 @@ if (scratchCanvasEl) {
     event.preventDefault();
 
     const pt = getCanvasPoint(event);
-    const refPt = cssToRef(pt.x, pt.y);
-    const prevRef = scratchState.activeStroke[scratchState.activeStroke.length - 1];
-    const prevCss = refToCss(prevRef);
+    const { anchor, points } = scratchState.activeStroke;
+    const prevPt = points[points.length - 1];
+    const prevCss = anchorToCss(prevPt, anchor);
     const dx = pt.x - prevCss.x;
     const dy = pt.y - prevCss.y;
 
     if (dx * dx + dy * dy < 1.5) return;
 
-    scratchState.activeStroke.push(refPt);
+    points.push(cssToAnchor(pt.x, pt.y, anchor));
     redrawScratchCanvas();
   });
 
   const finishStroke = (event) => {
     if (event.pointerId !== scratchState.activePointerId) return;
-    if (scratchState.activeStroke && scratchState.activeStroke.length > 0) {
+    if (scratchState.activeStroke && scratchState.activeStroke.points.length > 0) {
       scratchState.strokes.push(scratchState.activeStroke);
     }
     scratchState.activeStroke = null;
