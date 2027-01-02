@@ -6,6 +6,14 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "WenKai GB HSK3";
+  src: url("./fonts/wenkai-gb-hsk3-ext.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+}
+
 :root {
   /* Warm stationery palette (HSL) */
   --bg-paper: hsl(36, 33%, 95%);
@@ -44,7 +52,7 @@
 
   /* Typography */
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
-  --font-cjk: "WenKai GB Subset", "Kaiti SC", "STKaiti", "KaiTi", "BiauKai", "AR PL UKai CN", "PingFang SC", serif;
+  --font-cjk: "WenKai GB Subset", "WenKai GB HSK3", "Kaiti SC", "STKaiti", "KaiTi", "BiauKai", "AR PL UKai CN", "PingFang SC", serif;
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   /* Radii */
@@ -494,6 +502,70 @@ body::before {
   opacity: 0.42;
   cursor: not-allowed;
   box-shadow: none;
+}
+
+.segmented--full {
+  width: 100%;
+  min-width: 0;
+}
+
+/* HSK 3.0 level filter pill strip */
+.hsk-level-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hsk-level-pill {
+  appearance: none;
+  border: 1px solid var(--card-edge);
+  background: var(--card-surface);
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.hsk-level-pill:hover:not(.is-active) {
+  background: var(--bg-paper-deep);
+  color: var(--ink-primary);
+}
+
+.hsk-level-pill.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: hsl(40, 50%, 99%);
+  box-shadow: 0 3px 10px -4px hsla(14, 72%, 40%, 0.45);
+}
+
+.hsk-level-pill:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.chapter-list-note {
+  margin: 0;
+  padding: 8px 12px;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+/* Bottom-of-menu curriculum track switcher */
+.curriculum-switcher {
+  margin-top: 8px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--card-surface);
+  border: 1px solid var(--card-edge);
+  box-shadow: var(--shadow-menu-card);
 }
 
 /* ==========================================================================

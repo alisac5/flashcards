@@ -1,5 +1,8 @@
-const CHAPTERS = window.FLASHCARD_CHAPTERS || [];
-const APP_VERSION = "11";
+const BOOK_CHAPTERS = window.FLASHCARD_CHAPTERS || [];
+const APP_VERSION = "12";
+
+let HSK3_CHAPTERS = null;
+let hsk3LoadPromise = null;
 
 /**
  * Power-law chapter decay in Test mode: w(d) = 1 / (1 + d)^1.2
@@ -19,6 +22,9 @@ const BOOST_MAX = 4.0;
 const BOOST_COOLDOWN = 0.5;
 
 const STORAGE_KEYS = {
+  curriculum: "flashcards.curriculum",
+  hskLevel: "flashcards.hskLevel",
+  hskHandwriting: "flashcards.hskHandwriting",
   cardType: "flashcards.cardType",
   promptMode: "flashcards.promptMode",
   scratchpad: "flashcards.scratchpad",
@@ -191,17 +197,86 @@ function buildStalenessBag(cards, avoidKey = null) {
   return bag;
 }
 
+function isHsk3Track() {
+  return appState.curriculum === "hsk3";
+}
+
+function getActiveChapters() {
+  if (isHsk3Track()) {
+    return HSK3_CHAPTERS || [];
+  }
+  return BOOK_CHAPTERS;
+}
+
+function unpackHsk3Raw(rawUnits) {
+  return (rawUnits || []).map((u) => ({
+    number: u.number,
+    level: u.level,
+    levelLabel: u.levelLabel,
+    unitInLevel: u.unitInLevel,
+    unitsInLevel: u.unitsInLevel,
+    characters: (u.characters || []).map((t) => ({
+      english: t[0],
+      chinese: t[1],
+      pinyin: t[2],
+      handwritten: t[3] === 1,
+    })),
+    compounds: (u.compounds || []).map((t) => ({
+      english: t[0],
+      chinese: t[1],
+      pinyin: t[2],
+    })),
+  }));
+}
+
+function ensureHsk3Loaded() {
+  if (HSK3_CHAPTERS) return Promise.resolve(HSK3_CHAPTERS);
+  if (window.FLASHCARD_HSK3_RAW) {
+    HSK3_CHAPTERS = unpackHsk3Raw(window.FLASHCARD_HSK3_RAW);
+    return Promise.resolve(HSK3_CHAPTERS);
+  }
+  if (hsk3LoadPromise) return hsk3LoadPromise;
+
+  hsk3LoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = `./hsk3.js?v=${APP_VERSION}`;
+    script.async = true;
+    script.onload = () => {
+      if (window.FLASHCARD_HSK3_RAW) {
+        HSK3_CHAPTERS = unpackHsk3Raw(window.FLASHCARD_HSK3_RAW);
+        resolve(HSK3_CHAPTERS);
+      } else {
+        hsk3LoadPromise = null;
+        reject(new Error("HSK 3.0 data failed to initialize"));
+      }
+    };
+    script.onerror = () => {
+      hsk3LoadPromise = null;
+      reject(new Error("Failed to load HSK 3.0 syllabus"));
+    };
+    document.head.appendChild(script);
+  });
+
+  return hsk3LoadPromise;
+}
+
 /**
- * Return the list of card objects for a chapter filtered by cardType.
- * Keys are stable across edits: "<chapter>:<char|comp>:<chinese>:<pinyin>".
+ * Return the list of card objects for a chapter/unit filtered by cardType (and
+ * optional HSK 3.0 official handwriting list filter).
+ * Book keys stay "<chapter>:<char|comp>:<chinese>:<pinyin>" to preserve saved memory;
+ * HSK 3.0 keys are prefixed with "hsk3:".
  */
 function getChapterCards(chapter, cardType) {
   const cards = [];
+  const hsk3 = isHsk3Track();
+  const keyPrefix = hsk3 ? "hsk3:" : "";
+  const writingOnly = hsk3 && appState.hskHandwriting === "writing";
 
   if (cardType === "characters" || cardType === "both") {
     (chapter.characters || []).forEach((item) => {
+      if (writingOnly && !item.handwritten) return;
       cards.push({
-        key: `${chapter.number}:char:${item.chinese}:${item.pinyin}`,
+        key: `${keyPrefix}${chapter.number}:char:${item.chinese}:${item.pinyin}`,
         english: item.english,
         chinese: item.chinese,
         pinyin: item.pinyin,
@@ -214,7 +289,7 @@ function getChapterCards(chapter, cardType) {
   if (cardType === "compounds" || cardType === "both") {
     (chapter.compounds || []).forEach((item) => {
       cards.push({
-        key: `${chapter.number}:comp:${item.chinese}:${item.pinyin}`,
+        key: `${keyPrefix}${chapter.number}:comp:${item.chinese}:${item.pinyin}`,
         english: item.english,
         chinese: item.chinese,
         pinyin: item.pinyin,
@@ -233,6 +308,21 @@ const appState = {
   chapterNumber: 1,
 
   // Menu preferences
+  curriculum: loadPreference(
+    STORAGE_KEYS.curriculum,
+    ["book", "hsk3"],
+    "book"
+  ),
+  hskLevel: loadPreference(
+    STORAGE_KEYS.hskLevel,
+    ["1", "2", "3", "4", "5", "6", "7-9", "all"],
+    "1"
+  ),
+  hskHandwriting: loadPreference(
+    STORAGE_KEYS.hskHandwriting,
+    ["all", "writing"],
+    "all"
+  ),
   cardType: loadPreference(
     STORAGE_KEYS.cardType,
     ["characters", "compounds", "both"],
@@ -279,14 +369,22 @@ const appState = {
 // DOM references
 const menuViewEl = document.getElementById("menu-view");
 const studyViewEl = document.getElementById("study-view");
+const menuSubtitleEl = document.getElementById("menu-subtitle");
 const menuSummaryEl = document.getElementById("menu-summary");
+const legendFocusDescEl = document.getElementById("legend-focus-desc");
+const legendTestDescEl = document.getElementById("legend-test-desc");
 const memorySummaryEl = document.getElementById("memory-summary");
 const resetMemoryBtn = document.getElementById("reset-memory-btn");
+const handwritingSettingRowEl = document.getElementById("handwriting-setting-row");
+const hskLevelBarEl = document.getElementById("hsk-level-bar");
 const chapterFilterEl = document.getElementById("chapter-filter");
 const chapterListEl = document.getElementById("chapter-list");
 const cardTypeButtons = document.querySelectorAll("[data-card-type]");
 const promptModeButtons = document.querySelectorAll("[data-prompt-mode]");
 const scratchpadButtons = document.querySelectorAll("[data-scratchpad]");
+const handwritingButtons = document.querySelectorAll("[data-hw]");
+const hskLevelButtons = document.querySelectorAll("[data-hsk-level]");
+const curriculumButtons = document.querySelectorAll("[data-curriculum]");
 
 const menuBtn = document.getElementById("menu-btn");
 const modeBadgeEl = document.getElementById("mode-badge");
@@ -747,7 +845,8 @@ function disarmResetButton() {
 }
 
 function getChapterByNumber(chapterNumber) {
-  return CHAPTERS.find((ch) => ch.number === chapterNumber) || CHAPTERS[0];
+  const chapters = getActiveChapters();
+  return chapters.find((ch) => ch.number === chapterNumber) || chapters[0];
 }
 
 function resetReveals() {
@@ -778,6 +877,24 @@ function syncPreferenceButtons() {
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-checked", String(active));
   });
+
+  handwritingButtons.forEach((btn) => {
+    const active = btn.dataset.hw === appState.hskHandwriting;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-checked", String(active));
+  });
+
+  hskLevelButtons.forEach((btn) => {
+    const active = btn.dataset.hskLevel === appState.hskLevel;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+
+  curriculumButtons.forEach((btn) => {
+    const active = btn.dataset.curriculum === appState.curriculum;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-checked", String(active));
+  });
 }
 
 function renderMemoryBar() {
@@ -804,7 +921,10 @@ function formatPreviewValue(card, promptMode) {
 }
 
 function formatChapterCountBadge(chapter, cardType) {
-  const charCount = (chapter.characters || []).length;
+  const writingOnly = isHsk3Track() && appState.hskHandwriting === "writing";
+  const charCount = writingOnly
+    ? (chapter.characters || []).filter((c) => c.handwritten).length
+    : (chapter.characters || []).length;
   const compCount = (chapter.compounds || []).length;
 
   if (cardType === "characters") return `${charCount} chars`;
@@ -815,11 +935,70 @@ function formatChapterCountBadge(chapter, cardType) {
   return `${charCount} chars · ${compCount} comp`;
 }
 
+function formatChapterCardTitle(chapter) {
+  if (isHsk3Track()) {
+    return `${chapter.levelLabel} · Unit ${chapter.unitInLevel}`;
+  }
+  return `Chapter ${chapter.number}`;
+}
+
 function renderMenu(filterQuery = chapterFilterEl.value) {
   syncPreferenceButtons();
   renderMemoryBar();
 
-  const totalMatching = CHAPTERS.reduce(
+  const hsk3 = isHsk3Track();
+  if (menuSubtitleEl) {
+    menuSubtitleEl.textContent = hsk3
+      ? "HSK 3.0 Syllabus · Levels 1–9"
+      : "Learning Chinese Characters";
+  }
+  if (legendFocusDescEl) {
+    legendFocusDescEl.textContent = hsk3
+      ? "Shuffles one unit in rounds."
+      : "Shuffles one chapter in rounds.";
+  }
+  if (legendTestDescEl) {
+    legendTestDescEl.textContent = hsk3
+      ? "Endless U1–N, favoring newer units."
+      : "Endless Ch 1–N, favoring newer chapters.";
+  }
+  if (handwritingSettingRowEl) {
+    handwritingSettingRowEl.hidden = !hsk3 || appState.cardType === "compounds";
+  }
+  chapterFilterEl.placeholder = hsk3
+    ? "Search HSK #, word, 汉字, pinyin…"
+    : "Search chapter #, word, 汉字, pinyin…";
+
+  if (hsk3 && !HSK3_CHAPTERS) {
+    if (hskLevelBarEl) hskLevelBarEl.hidden = false;
+    menuSummaryEl.textContent = "Loading HSK 3.0…";
+    chapterListEl.innerHTML = "";
+    const loading = document.createElement("p");
+    loading.className = "chapter-empty";
+    loading.textContent = "Loading HSK 3.0 (Levels 1–9) syllabus…";
+    chapterListEl.append(loading);
+
+    ensureHsk3Loaded()
+      .then(() => {
+        if (isHsk3Track() && appState.view === "menu") {
+          renderMenu();
+        }
+      })
+      .catch(() => {
+        if (isHsk3Track() && appState.view === "menu") {
+          menuSummaryEl.textContent = "HSK 3.0 unavailable offline";
+          chapterListEl.innerHTML = "";
+          const err = document.createElement("p");
+          err.className = "chapter-empty";
+          err.textContent = "Could not load HSK 3.0 data. Check connection and try again.";
+          chapterListEl.append(err);
+        }
+      });
+    return;
+  }
+
+  const chapters = getActiveChapters();
+  const totalMatching = chapters.reduce(
     (sum, ch) => sum + getChapterCards(ch, appState.cardType).length,
     0
   );
@@ -829,46 +1008,72 @@ function renderMenu(filterQuery = chapterFilterEl.value) {
       : appState.cardType === "compounds"
         ? "compounds"
         : "cards";
-  menuSummaryEl.textContent = `${CHAPTERS.length} chapters · ${totalMatching.toLocaleString()} ${unitLabel}`;
+  menuSummaryEl.textContent = hsk3
+    ? `HSK 1–9 · ${totalMatching.toLocaleString()} ${unitLabel}`
+    : `${chapters.length} chapters · ${totalMatching.toLocaleString()} ${unitLabel}`;
 
   const query = filterQuery.trim().toLowerCase();
   const queryNoTones = stripToneMarks(query);
 
-  const filtered = query
-    ? CHAPTERS.filter((ch) => {
-        const numStr = String(ch.number);
-        const label = `chapter ${numStr}`;
-        if (numStr === query || label.includes(query)) return true;
-        if (/^\d+$/.test(query)) return numStr.includes(query);
+  if (hskLevelBarEl) {
+    hskLevelBarEl.hidden = !hsk3 || Boolean(query);
+  }
 
-        const cards = getChapterCards(ch, appState.cardType);
-        return cards.some(
-          (card) =>
-            card.english.toLowerCase().includes(query) ||
-            card.chinese.includes(filterQuery.trim()) ||
-            stripToneMarks(card.pinyin).includes(queryNoTones)
-        );
-      })
-    : CHAPTERS;
+  let filtered;
+  if (query) {
+    filtered = chapters.filter((ch) => {
+      const numStr = String(ch.number);
+      const label = hsk3
+        ? `${ch.levelLabel.toLowerCase()} unit ${ch.unitInLevel} u${numStr}`
+        : `chapter ${numStr}`;
+      if (numStr === query || label.includes(query)) return true;
+      if (/^\d+$/.test(query)) {
+        return hsk3
+          ? ch.level.includes(query) || String(ch.unitInLevel) === query || numStr === query
+          : numStr.includes(query);
+      }
+
+      const cards = getChapterCards(ch, appState.cardType);
+      return cards.some(
+        (card) =>
+          card.english.toLowerCase().includes(query) ||
+          card.chinese.includes(filterQuery.trim()) ||
+          stripToneMarks(card.pinyin).includes(queryNoTones)
+      );
+    });
+  } else if (hsk3 && appState.hskLevel !== "all") {
+    filtered = chapters.filter((ch) => ch.level === appState.hskLevel);
+  } else {
+    filtered = chapters;
+  }
 
   chapterListEl.innerHTML = "";
 
   if (filtered.length === 0) {
     const empty = document.createElement("p");
     empty.className = "chapter-empty";
-    empty.textContent = `No chapters matching "${filterQuery.trim()}".`;
+    empty.textContent = hsk3
+      ? `No HSK 3.0 units matching "${filterQuery.trim()}".`
+      : `No chapters matching "${filterQuery.trim()}".`;
     chapterListEl.append(empty);
     return;
   }
 
   let cumulativeCount = 0;
   const cumulativeByChapter = new Map();
-  CHAPTERS.forEach((ch) => {
+  chapters.forEach((ch) => {
     cumulativeCount += getChapterCards(ch, appState.cardType).length;
     cumulativeByChapter.set(ch.number, cumulativeCount);
   });
 
-  filtered.forEach((chapter) => {
+  // Cap large search results so mobile typing stays smooth across 124 HSK units
+  const MAX_SEARCH_CARDS = 40;
+  const visible =
+    query && filtered.length > MAX_SEARCH_CARDS
+      ? filtered.slice(0, MAX_SEARCH_CARDS)
+      : filtered;
+
+  visible.forEach((chapter) => {
     const chapterCards = getChapterCards(chapter, appState.cardType);
     const upToCount = cumulativeByChapter.get(chapter.number) || 0;
 
@@ -880,7 +1085,7 @@ function renderMenu(filterQuery = chapterFilterEl.value) {
 
     const title = document.createElement("h2");
     title.className = "chapter-card-title";
-    title.textContent = `Chapter ${chapter.number}`;
+    title.textContent = formatChapterCardTitle(chapter);
 
     const count = document.createElement("span");
     count.className = "chapter-card-count";
@@ -902,7 +1107,9 @@ function renderMenu(filterQuery = chapterFilterEl.value) {
             .slice(0, 12)
             .map((c) => formatPreviewValue(c, appState.promptMode))
             .join(appState.promptMode === "chinese" ? " · " : ", ")
-        : "No compounds unlocked in Chapter 1";
+        : hsk3
+          ? "No matching cards in this unit"
+          : "No compounds unlocked in Chapter 1";
 
     const actions = document.createElement("div");
     actions.className = "chapter-actions";
@@ -919,8 +1126,13 @@ function renderMenu(filterQuery = chapterFilterEl.value) {
     testBtn.type = "button";
     testBtn.id = `chapter-${chapter.number}-test-btn`;
     testBtn.className = "btn btn-chapter btn-chapter-test";
-    testBtn.textContent =
-      chapter.number === 1 ? "Test" : `Test Ch 1–${chapter.number}`;
+    testBtn.textContent = hsk3
+      ? chapter.number === 1
+        ? "Test"
+        : `Test U1–${chapter.number}`
+      : chapter.number === 1
+        ? "Test"
+        : `Test Ch 1–${chapter.number}`;
     testBtn.disabled = upToCount === 0;
     testBtn.addEventListener("click", () => startSession(chapter.number, "test"));
 
@@ -928,6 +1140,13 @@ function renderMenu(filterQuery = chapterFilterEl.value) {
     card.append(top, preview, actions);
     chapterListEl.append(card);
   });
+
+  if (visible.length < filtered.length) {
+    const note = document.createElement("p");
+    note.className = "chapter-list-note";
+    note.textContent = `Showing first ${visible.length} of ${filtered.length} matching units — refine search to narrow down.`;
+    chapterListEl.append(note);
+  }
 }
 
 /* ==========================================================================
@@ -935,7 +1154,8 @@ function renderMenu(filterQuery = chapterFilterEl.value) {
    ========================================================================== */
 
 function initTestBags(maxChapterNumber) {
-  const included = CHAPTERS.filter((ch) => ch.number <= maxChapterNumber)
+  const included = getActiveChapters()
+    .filter((ch) => ch.number <= maxChapterNumber)
     .map((ch) => ({
       number: ch.number,
       cards: getChapterCards(ch, appState.cardType),
@@ -1104,10 +1324,12 @@ function startSession(chapterNumber, mode, { pushHistory = true } = {}) {
   appState.mode = mode;
 
   const compactTitle = isScratchpadEnabled();
+  const hsk3 = isHsk3Track();
   studyViewEl.classList.toggle("study-view--test", mode === "test");
 
   if (mode === "focus") {
     const chapter = getChapterByNumber(chapterNumber);
+    if (!chapter) return;
     const cards = getChapterCards(chapter, appState.cardType);
     if (cards.length === 0) return;
 
@@ -1119,9 +1341,15 @@ function startSession(chapterNumber, mode, { pushHistory = true } = {}) {
 
     modeBadgeEl.textContent = `Focus · ${getCardTypeTag()}`;
     modeBadgeEl.classList.remove("mode-badge--test");
-    sessionTitleEl.textContent = compactTitle
-      ? `Ch ${chapter.number}`
-      : `Chapter ${chapter.number}`;
+    if (hsk3) {
+      sessionTitleEl.textContent = compactTitle
+        ? `${chapter.levelLabel} · U${chapter.unitInLevel}`
+        : `${chapter.levelLabel} · Unit ${chapter.unitInLevel}`;
+    } else {
+      sessionTitleEl.textContent = compactTitle
+        ? `Ch ${chapter.number}`
+        : `Chapter ${chapter.number}`;
+    }
     secondaryRowEl.classList.remove("secondary-row--test");
     boostBtn.hidden = true;
     prevBtnLabelEl.textContent = "Previous";
@@ -1130,16 +1358,29 @@ function startSession(chapterNumber, mode, { pushHistory = true } = {}) {
     initTestBags(chapterNumber);
     if (appState.testTotalCards === 0) return;
 
+    const maxChapter = getChapterByNumber(chapterNumber);
     drawNextTestCard();
     modeBadgeEl.textContent = `Test · ${getCardTypeTag()}`;
     modeBadgeEl.classList.add("mode-badge--test");
-    sessionTitleEl.textContent = compactTitle
-      ? chapterNumber === 1
-        ? "Ch 1"
-        : `Ch 1–${chapterNumber}`
-      : chapterNumber === 1
-        ? "Chapter 1"
-        : `Chapters 1–${chapterNumber}`;
+    if (hsk3 && maxChapter) {
+      const levelRange =
+        maxChapter.level === "1" ? "HSK 1" : `HSK 1–${maxChapter.level === "7-9" ? "9" : maxChapter.level}`;
+      sessionTitleEl.textContent = compactTitle
+        ? chapterNumber === 1
+          ? "HSK 1 · U1"
+          : `${levelRange} · U1–${chapterNumber}`
+        : chapterNumber === 1
+          ? "HSK 1 · Unit 1"
+          : `${levelRange} · Units 1–${chapterNumber}`;
+    } else {
+      sessionTitleEl.textContent = compactTitle
+        ? chapterNumber === 1
+          ? "Ch 1"
+          : `Ch 1–${chapterNumber}`
+        : chapterNumber === 1
+          ? "Chapter 1"
+          : `Chapters 1–${chapterNumber}`;
+    }
     secondaryRowEl.classList.add("secondary-row--test");
     boostBtn.hidden = false;
     prevBtnLabelEl.textContent = "Prev";
@@ -1154,6 +1395,8 @@ function startSession(chapterNumber, mode, { pushHistory = true } = {}) {
     window.history.pushState(
       {
         view: "study",
+        curriculum: appState.curriculum,
+        hskHandwriting: appState.hskHandwriting,
         chapterNumber,
         mode,
         cardType: appState.cardType,
@@ -1570,6 +1813,38 @@ scratchpadButtons.forEach((btn) => {
   });
 });
 
+handwritingButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const nextHw = btn.dataset.hw;
+    if (!nextHw || nextHw === appState.hskHandwriting) return;
+    appState.hskHandwriting = nextHw;
+    savePreference(STORAGE_KEYS.hskHandwriting, nextHw);
+    renderMenu();
+  });
+});
+
+hskLevelButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const nextLvl = btn.dataset.hskLevel;
+    if (!nextLvl || nextLvl === appState.hskLevel) return;
+    appState.hskLevel = nextLvl;
+    savePreference(STORAGE_KEYS.hskLevel, nextLvl);
+    renderMenu();
+  });
+});
+
+curriculumButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const nextTrack = btn.dataset.curriculum;
+    if (!nextTrack || nextTrack === appState.curriculum) return;
+    appState.curriculum = nextTrack;
+    savePreference(STORAGE_KEYS.curriculum, nextTrack);
+    chapterFilterEl.value = "";
+    renderMenu("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+});
+
 resetMemoryBtn.addEventListener("click", () => {
   if (resetMemoryBtn.disabled) return;
 
@@ -1598,10 +1873,18 @@ menuBtn.addEventListener("click", () => {
 window.addEventListener("popstate", (event) => {
   const state = event.state;
   if (state && state.view === "study") {
+    if (state.curriculum) appState.curriculum = state.curriculum;
+    if (state.hskHandwriting) appState.hskHandwriting = state.hskHandwriting;
     if (state.cardType) appState.cardType = state.cardType;
     if (state.promptMode) appState.promptMode = state.promptMode;
     if (state.scratchpad) appState.scratchpad = state.scratchpad;
-    startSession(state.chapterNumber, state.mode, { pushHistory: false });
+    if (isHsk3Track() && !HSK3_CHAPTERS) {
+      ensureHsk3Loaded().then(() =>
+        startSession(state.chapterNumber, state.mode, { pushHistory: false })
+      );
+    } else {
+      startSession(state.chapterNumber, state.mode, { pushHistory: false });
+    }
   } else {
     showMenuView();
   }

@@ -34,7 +34,7 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=11" />
+    <link rel="stylesheet" href="./styles.css?v=12" />
   </head>
   <body>
     <div class="app-shell">
@@ -45,7 +45,7 @@
             <h1 class="app-title">Flashcards</h1>
             <span id="menu-summary" class="menu-count"></span>
           </div>
-          <p class="menu-subtitle">Learning Chinese Characters</p>
+          <p id="menu-subtitle" class="menu-subtitle">Learning Chinese Characters</p>
         </header>
 
         <div class="menu-settings" aria-label="Deck preferences">
@@ -165,6 +165,40 @@
             </div>
           </div>
 
+          <div id="handwriting-setting-row" class="setting-row setting-row--inline" hidden>
+            <div class="setting-label-group">
+              <span class="setting-label" id="handwriting-label">Characters</span>
+              <span class="setting-hint">All 3,088 or 1,200 official writing</span>
+            </div>
+            <div
+              id="handwriting-group"
+              class="segmented segmented--two"
+              role="radiogroup"
+              aria-labelledby="handwriting-label"
+            >
+              <button
+                type="button"
+                id="hw-all-btn"
+                class="segmented-btn is-active"
+                role="radio"
+                aria-checked="true"
+                data-hw="all"
+              >
+                All
+              </button>
+              <button
+                type="button"
+                id="hw-writing-btn"
+                class="segmented-btn"
+                role="radio"
+                aria-checked="false"
+                data-hw="writing"
+              >
+                Writing
+              </button>
+            </div>
+          </div>
+
           <div class="memory-bar" aria-label="Saved study memory">
             <span id="memory-summary" class="memory-summary">No saved memory yet</span>
             <button type="button" id="reset-memory-btn" class="btn-memory-reset" disabled>
@@ -176,11 +210,11 @@
         <div class="mode-legend" aria-label="Study modes">
           <div class="legend-item">
             <span class="legend-label">Focus</span>
-            <span class="legend-desc">Shuffles one chapter in rounds.</span>
+            <span id="legend-focus-desc" class="legend-desc">Shuffles one chapter in rounds.</span>
           </div>
           <div class="legend-item">
             <span class="legend-label legend-label--test">Test</span>
-            <span class="legend-desc">Endless Ch 1–N, favoring newer chapters.</span>
+            <span id="legend-test-desc" class="legend-desc">Endless Ch 1–N, favoring newer chapters.</span>
           </div>
         </div>
 
@@ -199,7 +233,54 @@
           />
         </div>
 
+        <div id="hsk-level-bar" class="hsk-level-bar" role="tablist" aria-label="HSK 3.0 levels" hidden>
+          <button type="button" class="hsk-level-pill is-active" role="tab" aria-selected="true" data-hsk-level="1">HSK 1</button>
+          <button type="button" class="hsk-level-pill" role="tab" aria-selected="false" data-hsk-level="2">HSK 2</button>
+          <button type="button" class="hsk-level-pill" role="tab" aria-selected="false" data-hsk-level="3">HSK 3</button>
+          <button type="button" class="hsk-level-pill" role="tab" aria-selected="false" data-hsk-level="4">HSK 4</button>
+          <button type="button" class="hsk-level-pill" role="tab" aria-selected="false" data-hsk-level="5">HSK 5</button>
+          <button type="button" class="hsk-level-pill" role="tab" aria-selected="false" data-hsk-level="6">HSK 6</button>
+          <button type="button" class="hsk-level-pill" role="tab" aria-selected="false" data-hsk-level="7-9">HSK 7–9</button>
+          <button type="button" class="hsk-level-pill" role="tab" aria-selected="false" data-hsk-level="all">All</button>
+        </div>
+
         <main id="chapter-list" class="chapter-list" aria-label="Chapters"></main>
+
+        <footer class="curriculum-switcher" aria-label="Curriculum track">
+          <div class="setting-row">
+            <div class="setting-label-group">
+              <span class="setting-label" id="curriculum-label">Curriculum track</span>
+              <span class="setting-hint">Switch between the 800-char book and official HSK 3.0 (Levels 1–9)</span>
+            </div>
+            <div
+              id="curriculum-group"
+              class="segmented segmented--two segmented--full"
+              role="radiogroup"
+              aria-labelledby="curriculum-label"
+            >
+              <button
+                type="button"
+                id="track-book-btn"
+                class="segmented-btn is-active"
+                role="radio"
+                aria-checked="true"
+                data-curriculum="book"
+              >
+                Book (Ch 1–40)
+              </button>
+              <button
+                type="button"
+                id="track-hsk3-btn"
+                class="segmented-btn"
+                role="radio"
+                aria-checked="false"
+                data-curriculum="hsk3"
+              >
+                HSK 3.0 (1–9)
+              </button>
+            </div>
+          </div>
+        </footer>
       </section>
 
       <!-- Active Study View -->
@@ -346,7 +427,7 @@
       </section>
     </div>
 
-    <script src="./chapters.js?v=11"></script>
-    <script src="./app.js?v=11"></script>
+    <script src="./chapters.js?v=12"></script>
+    <script src="./app.js?v=12"></script>
   </body>
 </html>
